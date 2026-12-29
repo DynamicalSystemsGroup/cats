@@ -14,7 +14,7 @@ the Structure's lifetime.
   `Function.execute(…, dashboard_address=…)`. It is **not** a Service field.
 - `RayPlantPort` connect wait is **180s** (kind/KubeRay cold start); failures mention dashboard readiness.
 - Static NodePort `30265` → host `8265` via kind `extraPortMappings`
-  (`data/input/structure/plant/main.tf`).
+  (`data/inputs/iris/structure/plant/main.tf`).
 
 ### [MinIO Console — scratch](http://127.0.0.1:9001)
 
@@ -42,8 +42,8 @@ Runtime fields. BOM `log` may record `object_store_result_uri` (scratch) and opt
 [`BOM.md`](../provenance/BOM.md#cat-node-http-bom-response)). No CAT Node HTTP API — Consoles, S3, or:
 
 ```bash
-uv run python data/input/structure/infrastructure/obj_store_utils.py list-jobs
-uv run python data/input/structure/infrastructure/obj_store_utils.py resolve-er <name>
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py list-jobs
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py resolve-er <name>
 ```
 
 Details: [`MinIO.md`](../storage/MinIO.md), roles: [`STORAGE.md`](../storage/STORAGE.md).

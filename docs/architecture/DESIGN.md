@@ -44,7 +44,7 @@ The Quantum's "smallest unit of architecture... with high functional cohesion" i
 
 The Order is:
 
-- Order JSON at `order_uri` carries `{invoice_uri, function_uri, structure_uri}` - the Order's Input Invoice, Function (as Code), and Structure (as Code), each independently content-addressed (`ni:` equality; fetch via CAS-over-HTTP).
+- The published Order at `order_uri` is a JSON-LD `prov:Plan` (`@context`, `@type`, `@id`) carrying `{invoice_uri, function_uri, structure_uri}` - the Order's Input Invoice, Function (as Code), and Structure (as Code), each independently content-addressed (`ni:` equality; fetch via CAS-over-HTTP).
 - `structure_uri` resolves to `{root_uri, plant_uri, infrastructure_uri}` - Structure (**PaaS** as **IaC**) is an apply-complete pairing: compose-root glue (`root_uri`: `main.tf` / providers / module wiring), the Plant (SaaS) it provisions (`plant_uri`), and the InfraStructure (IaaS) that provisions it (`infrastructure_uri`).
 - `function_uri` resolves to `{process_uri, infrafunction_uri, process_source_uri, infrafunction_source_uri}` - Function [FaaS] is a hybrid pairing: bind JSON for Process [Composed Function] (transport **port** callables plus a Higher-Order Transfer Function [hotF] — the input→output data transform via `ComputePort.run_transfer`) and InfraFunction [Actuator], plus directory content ids of the Process / InfraFunction source packages. Each slot leaf is named-bind JSON (`contentId` / `source_uri` / `module` / `qualname`) for stock public callables, or pickle bytes for REPL one-offs. Orders are authored via the REPLaC Workflow UI of Function [FaaS] (Marimo in this demo).
 

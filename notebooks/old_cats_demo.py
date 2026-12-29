@@ -67,14 +67,14 @@ def _(mo):
 
 @app.cell
 def _(INPUT_DATA_HOME, INPUT_STRUCTURE_HOME, contentMesh):
-    from data.input.function.process import (
+    from data.inputs.iris.function.process import (
         egress,
         ingress,
         integration_cache,
         process_0,
         process_1,
     )
-    from data.input.function.infrafunction import infrafunction_subproc
+    from data.inputs.iris.function.infrafunction import infrafunction_subproc
 
     cat_order_request_0 = contentMesh.create_order_request(
         ingress_subproc=ingress,
@@ -169,7 +169,7 @@ def cat0_bom(cat_bom_response_0, pprint, requests):
         'invoice': requests.get(order0_invoice_uri).json(),
     }
 
-    print("Order:")
+    print("Order (mBOM, prov:Plan): @context, @type, @id, function_uri, structure_uri, invoice_uri")
     pprint(raw_order0)
     print()
     print("Flat Order:")

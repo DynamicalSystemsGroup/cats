@@ -213,9 +213,11 @@ def _(mo):
     ##### Compose Initial CAT Order request for CAT Node
 
     `create_order_request` returns `{content_id, order_uri, invoice_uri}` (endpoint
-    defaults via `CAT_NODE_HOST` / `CAT_NODE_PORT`). HotF is `process_0` (**process
-    provenance** of this run); the cell also binds `process_1` for CAT1 **process
-    lineage** (`linkProcess`).
+    defaults via `CAT_NODE_HOST` / `CAT_NODE_PORT`). The minted Order is the mBOM:
+    a `prov:Plan` with `@context` and `@type` on the hashed body and `@id` on the
+    published copy, beside `function_uri`, `structure_uri`, and `invoice_uri`.
+    HotF is `process_0` (**process provenance** of this run); the cell also binds
+    `process_1` for CAT1 **process lineage** (`linkProcess`).
     """)
     return
 
@@ -236,14 +238,14 @@ def cat0_create_order(
     if CATS_HOME not in sys.path:
         sys.path.insert(0, CATS_HOME)
 
-    from data.input.function.process import (
+    from data.inputs.iris.function.process import (
         egress,
         ingress,
         integration_cache,
         process_0,
         process_1,
     )
-    from data.input.function.infrafunction import infrafunction_subproc
+    from data.inputs.iris.function.infrafunction import infrafunction_subproc
 
     cat0_order_request = contentMesh.create_order_request(
         ingress_subproc=ingress,
@@ -578,7 +580,7 @@ def cat0_order_display(cat0_raw_order, fetch_ref, flatten_uri_dict, pprint):
         max_depth=1,
         stems={"function", "structure", "invoice"},
     )
-    print("Order:")
+    print("Order (mBOM, prov:Plan): @context, @type, @id, function_uri, structure_uri, invoice_uri")
     pprint(cat0_raw_order)
     cat0_flat_order
     return
@@ -949,8 +951,10 @@ def _(mo):
     ##### Compose CAT1 Order from the registry
 
     **Process lineage** intake: `linkProcess` mutates Function (`process_1`) and
-    carries Structure. **Cross-CAT data lineage** intake: CAT0 output data becomes
-    CAT1 input (`content_id=` / `bom_ldp_uri=`). Not a second `create_order_request`.
+    carries Structure, and the reminted Order is again a `prov:Plan` (`@context`,
+    `@type`, `@id` on the published copy, beside the three URIs). **Cross-CAT data
+    lineage** intake: CAT0 output data becomes CAT1 input (`content_id=` /
+    `bom_ldp_uri=`). Not a second `create_order_request`.
     """)
     return
 
@@ -1357,7 +1361,7 @@ def cat1_order_display(
         max_depth=1,
         stems={"function", "structure", "invoice"},
     )
-    print("Order (CAT1):")
+    print("Order (CAT1, mBOM, prov:Plan): @context, @type, @id, function_uri, structure_uri, invoice_uri")
     pprint(cat1_raw_order)
     cat1_flat_order
     return

@@ -1,6 +1,6 @@
 # What's Inside a BOM's Content Ids
 
-**Addressing note** (see [`W3C.md` workstream labels](W3C.md#workstream-labels)): **new** Order / Invoice / Function / Structure / stage / BOM JSON carries HTTP **`*_uri`** only (no `*_cid` keys). Equality stays **`ni:`** (envelope `contentId` / registry hash keys / URI path hex). Control-plane **Python** uses `*_id` / `content_id` and `put_dir` / `put_file` (no `cidDir` / `cidFile` aliases). Mesh / AddressStore reads take **`content_id=`** (`ni:` / `hl:` / HTTP; legacy CID fail closed). Named-bind leaves use `contentId` + optional `source_uri`. Structure reconcile marker on disk is **`.applied-structure.id`** (legacy `.applied-structure.cid` readable one cycle); plant as-executed uses **`applied_structure_id`**. Order-submitted Process/Plant/Ray ABI under `data/input/` uses **`input_dir_id`**, Ray job **`input_id` / `layout_id`**, and obj_store **`structure_id`** (ER pointer write `structure_id`; read also accepts legacy `structure_cid`). Readers still accept legacy graph `*_cid` via `ref_id`. Fetch via AddressStore / `GET /ldp/cas/<hex>` / `GET /ldp/invoices|orders/…` (or mesh `cat` / `get`).
+**Addressing note** (see [`W3C.md` workstream labels](W3C.md#workstream-labels)): **new** Order / Invoice / Function / Structure / stage / BOM JSON carries HTTP **`*_uri`** only (no `*_cid` keys). Equality stays **`ni:`** (envelope `contentId` / registry hash keys / URI path hex). Control-plane **Python** uses `*_id` / `content_id` and `put_dir` / `put_file` (no `cidDir` / `cidFile` aliases). Mesh / AddressStore reads take **`content_id=`** (`ni:` / `hl:` / HTTP; legacy CID fail closed). Named-bind leaves use `contentId` + optional `source_uri`. Structure reconcile marker on disk is **`.applied-structure.id`** (legacy `.applied-structure.cid` readable one cycle); plant as-executed uses **`applied_structure_id`**. Order-submitted Process/Plant/Ray ABI under `data/inputs/iris/` uses **`input_dir_id`**, Ray job **`input_id` / `layout_id`**, and obj_store **`structure_id`** (ER pointer write `structure_id`; read also accepts legacy `structure_cid`). Readers still accept legacy graph `*_cid` via `ref_id`. Fetch via AddressStore / `GET /ldp/cas/<hex>` / `GET /ldp/invoices|orders/…` (or mesh `cat` / `get`).
 
 Each of the Architectural Quantum's four components (Function, InfraFunction, Structure, InfraStructure) is content-addressed independently, then paired back together as a small JSON object so the Order records both halves under a single content id:
 
@@ -24,7 +24,7 @@ A stock named-bind leaf (`GET /ldp/cas/<hex>` / mesh `cat` of e.g. `integrated_s
 {
   "contentId": "ni:///sha-256;…",
   "source_uri": "http://…/ldp/cas/<hex>",
-  "module": "data.input.function.process.callables",
+  "module": "data.inputs.iris.function.process.callables",
   "qualname": "process_0"
 }
 ```
@@ -57,7 +57,7 @@ HTTP JSON response  (Runtime.execute → jsonify)
     ├── invoice_uri  →  output Invoice JSON
     │   │   Minted by Executor after as-executed refs are written.
     │   │
-    │   ├── order_uri  →  Order JSON  (as-Code Quantum input)
+    │   ├── order_uri  →  JSON-LD prov:Plan  (Order (mBOM); as-Code Quantum input)
     │   │   ├── invoice_uri          input Invoice
     │   │   ├── function_uri
     │   │   │   ├── process_uri / infrafunction_uri
@@ -129,7 +129,7 @@ After `Executor.execute()` (`cats/executor/executor.py`), the Invoice records bo
 
 - `invoice.data_uri` — egress / output (fetch; equality via URI path / `ni:`; CAT N+1 `link*` / registry by-data)
 - `invoice.data_stages_uri` — nest `{egressed_data_uri, integrated_data_uri, ingressed_data_uri}` (Executor-minted; no flat `ingress_data_uri` / `integration_data_uri` on new Invoices)
-- `invoice.seed_uri` — Process replay dictionary, minted fresh each execution: `{'seed': <hex>, 'rng_seed': <31-bit int>, 'num_partitions': <int>}`. `seed` is a `uuid4().hex` identity string (differs per run, e.g. across CAT0/CAT1); `rng_seed` is derived from it (`int(seed[:8], 16) & 0x7FFFFFFF`) and is directly usable by `np.random.default_rng` / Ray Data `seed=`, though no Process step consumes it yet; `num_partitions` mirrors `Processor.num_partitions` (env `CATS_IO_PARTITIONS`-selected today) as observed provenance, not yet as the control-plane source of `n`. `ContentMesh.flatten_bom()` resolves `seed_uri` → `invoice.flat.seed` (and `order_uri` → `invoice.flat.order`) on the returned inspect tree.
+- `invoice.seed_uri` — Process replay dictionary, minted fresh each execution: `{'seed': <hex>, 'rng_seed': <31-bit int>, 'num_partitions': <int>}`. `seed` is a `uuid4().hex` identity string (differs per run, e.g. across CAT0/CAT1); `rng_seed` is derived from it (`int(seed[:8], 16) & 0x7FFFFFFF`) and is directly usable by `np.random.default_rng` / Ray Data `seed=`, though no Process step consumes it yet; `num_partitions` mirrors `Processor.num_partitions`, which is the Order Process field for that run, recorded after the run. `ContentMesh.flatten_bom()` resolves `seed_uri` → `invoice.flat.seed` (and `order_uri` → `invoice.flat.order`) on the returned inspect tree.
 - `invoice.structure_as_executed_uri` — observed Structure pairing (see Nest tree above)
 - `invoice.order_uri` — Order LDP URI when published
 

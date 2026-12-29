@@ -42,7 +42,7 @@
   # rm "terraform_${VER}_<os>_<arch>.zip"
   .venv/bin/terraform -version   # or: uv run terraform -version
   # > When running Terraform manually from the repo root:
-  # >   export TF_DATA_DIR="$PWD/data/input/structure/.terraform-data"
+  # >   export TF_DATA_DIR="$PWD/data/inputs/iris/structure/.terraform-data"
   # >   export INTEGRATION_INPUT_DATA_CACHE="$PWD/data/cache/integration/outputs"
   # > (Use absolute paths; docker-compose treats relative volume paths as named volumes.)
   ```

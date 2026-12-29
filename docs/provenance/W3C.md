@@ -38,7 +38,7 @@ Mesh / AddressStore reads take `content_id=` (`ni:` / `hl:` / HTTP). Dual-mode `
 
 ### 6p Opaque partition layout
 
-When `CATS_IO_PARTITIONS>1`, Plant IoPort uses opaque `part-*` files/dirs and CAS `put_dir` (`ni:` manifests). No Kubo CAR mint.
+When the Order Process `num_partitions` is greater than 1, Plant IoPort uses opaque `part-*` files/dirs and CAS `put_dir` (`ni:` manifests). No Kubo CAR mint.
 
 ### 6q Legacy CID transport gate
 
@@ -174,7 +174,7 @@ Full contract, record shape, disk layout, and routes: [`BomRegistry.md`](BomRegi
 
 | Loop concept | PROV-ish role | Implementation on mainline |
 | --- | --- | --- |
-| Order | Plan / [`prov:Entity`](https://www.w3.org/TR/prov-o/#Entity) | Invoice `order_uri` + `ni:` equality; also `prov:used` by `#executorRun`; discovered via registry `lookup_order` |
+| Order | [`prov:Plan`](https://www.w3.org/TR/prov-o/#Plan) | Invoice `order_uri` + `ni:` equality; also `prov:used` by `#executorRun`; discovered via registry `lookup_order` |
 | Executor run | [`prov:Activity`](https://www.w3.org/TR/prov-o/#Activity) | `#executorRun` on signed BOM (`prov:wasGeneratedBy`) |
 | Invoice + stage refs | Generated entities / feedback | Minted on Invoice as `*_uri` / `ni:`; mirrored as `stageLineage` `prov:Entity` + `wasDerivedFrom` |
 | CAT Node | [`prov:Agent`](https://www.w3.org/TR/prov-o/#Agent) | `node_did` + proof `verificationMethod` |

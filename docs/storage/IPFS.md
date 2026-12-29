@@ -20,7 +20,7 @@ for Node start, Structure apply, or Process migrate/stage. See [`DEPS.md`](../gu
 `CatsIPFSClient` (`cats/network/clients/ipfs_client.py`) remains available for optional Kubo RPC
 smoke / tooling; the Node constructs `ContentMesh(ipfsClient=None)`.
 
-**Partition layout (Process IoPort):** when `CATS_IO_PARTITIONS>1`, Plant `RayIoPort` builds a directory of opaque `part-XXXXX` files/dirs and `put_dir`s them onto CAS (`ni:` digest-keyed manifest). No Kubo `add` / `getCar` / `dag_export`. Legacy `part-*.car` layouts remain readable one cycle.
+**Partition layout (Process IoPort):** when the Order Process `num_partitions` is greater than 1, Plant `RayIoPort` builds a directory of opaque `part-XXXXX` files/dirs and `put_dir`s them onto CAS (`ni:` digest-keyed manifest). No Kubo `add` / `getCar` / `dag_export`. Legacy `part-*.car` layouts remain readable one cycle.
 
 Process `migrate` / `stage_for_plant` are **CAS-only** (`ni:` / hex / HTTP). Docker Kubo T&D peers are
 **retired**. No `ipfs` CLI from ContentMesh.
@@ -32,8 +32,8 @@ Order submit URLs use `CAT_NODE_HOST` / `CAT_NODE_PORT` (default `http://127.0.0
 
 #### Ownership
 
-Optional host Kubo lifecycle helpers live in
-[`data/input/structure/infrastructure/content_store_utils.py`](../../data/input/structure/infrastructure/content_store_utils.py).
+Optional host Kubo lifecycle helpers live once, shared by every input, at
+[`data/inputs/structure/infrastructure/content_store_utils.py`](../../data/inputs/structure/infrastructure/content_store_utils.py).
 The CAT Node and ContentMesh are **clients** only — they must not `ipfs shutdown` on process exit.
 Structure `terraform destroy` tears down MinIO scratch / Plant; it does **not** stop host Kubo if you
 left one running for tooling.
@@ -42,7 +42,7 @@ left one running for tooling.
 
 | Phase | When | Which tree |
 |-------|------|------------|
-| **Bootstrap** | Node `start` / `ensure`; ContentMesh soft-warn; operator CLI | Repo default under `CATS_HOME/data/input/structure/.../content_store_utils.py` |
+| **Bootstrap** | Node `start` / `ensure`; ContentMesh soft-warn; operator CLI | Shared file `CATS_HOME/data/inputs/structure/infrastructure/content_store_utils.py` |
 | **Order soft probe** | `InfraStructure.apply` after terraform | Order-submitted tree (`ContentStore.is_ready` — soft-warn only) |
 
 * **Node start** — soft bootstrap probe; does not heal or hard-require Kubo.
@@ -56,9 +56,8 @@ when you want the optional daemon.
 #### Optional demo / operator CLI
 
 ```bash
-uv run python data/input/structure/infrastructure/content_store_utils.py ensure
-uv run python data/input/structure/infrastructure/content_store_utils.py status
-# or: make content-store-ensure
+make content-store-ensure
+uv run python data/inputs/structure/infrastructure/content_store_utils.py status
 
 make node-start             # soft-probe; Kubo optional
 make node-stop              # Flask only
@@ -79,7 +78,7 @@ ipfs shutdown
 
 ### Process transport (CAS-only)
 
-[`transport_utils.py`](../../data/input/structure/infrastructure/transport_utils.py) → `TransportContext`
+[`transport_utils.py`](../../data/inputs/iris/structure/infrastructure/transport_utils.py) → `TransportContext`
 exposes `migrate` / `stage_for_plant` for Function-owned `TransportPort`. Docker Kubo peer Compose /
 `ensure_peered` / `assert_ready` are **removed**. Legacy CIDs fail closed.
 

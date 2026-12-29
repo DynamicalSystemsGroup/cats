@@ -54,7 +54,7 @@ These seams are how interoperability is supposed to work without rewriting Funct
 | **PlantPort** | InfraFunction actuator | `RayPlantPort` | Ray Job Submission |
 | **JobHandle** / ObjectStore | InfraFunction scratch correlator; durable Entity Relationship façade (`structure_id`) | `begin_job` / `write_job_scratch`; `er_uri` / `promote_er` / `resolve_er` / `gc_er` | Scratch MinIO `cats-scratch` + durable MinIO `cats-durable` |
 
-**Partition I/O:** set `CATS_IO_PARTITIONS=n` (`n=1` default keeps TransportPort.migrate). For `n>1`, ingress/egress use IoPort and produce/consume a directory of opaque `part-00000` … `part-{n-1:05d}` files or directories (stable shuffle keys; CAS digest-keyed manifest via `put_dir` — [opaque partition layout](W3C.md#6p-opaque-partition-layout), no Kubo `add`/`dag_export`). Legacy layouts may still contain `part-*.car` (read-only one cycle). Invoice stage fields remain single root content ids (`ni:`) plus Phase 2b companion `*_uri` when minted. Invoice `seed_cid` now *records* the `num_partitions` observed for the run (plus a Process/NumPy-usable `rng_seed` int a second Plant's `ComputePort` may map to its own engine RNG); `CATS_IO_PARTITIONS` remains the demo-fallback *selector* of `n` until the Executor reads it from Seed instead ([#187](https://github.com/DynamicalSystemsGroup/cats/issues/187)).
+**Partition I/O:** set the Order Process `num_partitions` (`1` keeps TransportPort.migrate). For `n>1`, ingress/egress use IoPort and produce/consume a directory of opaque `part-00000` … `part-{n-1:05d}` files or directories (stable shuffle keys; CAS digest-keyed manifest via `put_dir` — [opaque partition layout](W3C.md#6p-opaque-partition-layout), no Kubo `add`/`dag_export`). Legacy layouts may still contain `part-*.car` (read-only one cycle). Invoice stage fields remain single root content ids (`ni:`) plus Phase 2b companion `*_uri` when minted. Invoice `seed_cid` now *records* the `num_partitions` observed for the run (plus a Process/NumPy-usable `rng_seed` int a second Plant's `ComputePort` may map to its own engine RNG); The Order Process field is the selector of `n`. The Invoice seed records the count after the run ([#187](https://github.com/DynamicalSystemsGroup/cats/issues/187)).
 
 Process public surface is locked by `process.__all__` and
 [`tests/test_process_public_surface.py`](../../tests/test_process_public_surface.py)
@@ -74,7 +74,7 @@ Process public surface is locked by `process.__all__` and
 
 | Sub-component | Contract | Status | Prove plan |
 |---------------|----------|--------|------------|
-| **Process [Composed Function]** | `TransportPort` Protocol (Function-owned, `data/input/function/process/transport_port.py`) + `IoPort` + `ComputePort`; no Ray; public `__all__`; no `as_transport_port` | Contract + demo (Ray adapters behind IoPort / ComputePort) | Unchanged Process modules against second Plant adapters (**2f**); keep `TYPE_CHECKING`-only `data.*` imports |
+| **Process [Composed Function]** | `TransportPort` Protocol (Function-owned, `data/inputs/iris/function/process/transport_port.py`) + `IoPort` + `ComputePort`; no Ray; public `__all__`; no `as_transport_port` | Contract + demo (Ray adapters behind IoPort / ComputePort) | Unchanged Process modules against second Plant adapters (**2f**); keep `TYPE_CHECKING`-only `data.*` imports |
 | **InfraFunction [Actuator]** | `PlantPort` + `JobHandle`; no Job Submission client | Contract + demo (RayPlantPort) | Unchanged `infrafunction_subproc` against second PlantPort + scratch landing (**2f**) |
 
 ### Structure [PaaS]

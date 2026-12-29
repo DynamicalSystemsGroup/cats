@@ -185,7 +185,7 @@ you omit the prior HTTP response. `content_id=` / `hl=` mean **data** equality
 `bom_cid=` / `data_cid=` raise.
 
 ```python
-from data.input.function.process import process_1
+from data.inputs.iris.function.process import process_1
 
 # After CAT0: data_ni = flattened invoice data equality (ni: or contentId)
 order_req = contentMesh.linkProcess(

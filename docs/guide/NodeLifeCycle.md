@@ -60,8 +60,8 @@ Optional operator tooling. Live Orders use Node CAS and do not require Kubo.
 
 ```bash
 make content-store-ensure
+# or: uv run python data/inputs/structure/infrastructure/content_store_utils.py ensure
 # or: uv run python -m cats.node ensure
-# or: uv run python data/input/structure/infrastructure/content_store_utils.py ensure
 ```
 
 - Heals stale `~/.ipfs/repo.lock` when the API is down but a lock is held, then starts Kubo.
@@ -91,7 +91,7 @@ make node-start
   - `GET /ldp/registry/by-content/<digest>` — CAS locator map `{ content_id, locators }`
   - `GET /ldp/cas/<digest>` — raw CAS blob bytes (sha256 identity); PUT → 405
   - `GET /ldp/invoices/<id>` — Invoice JSON (Phase 2b URI address); PUT → 405
-  - `GET /ldp/orders/<id>` — Order JSON (Phase 2b URI address); PUT → 405
+  - `GET /ldp/orders/<id>` — JSON-LD `prov:Plan` (the Order (mBOM); `@id` is this URI); PUT → 405
   - `POST /cat/node/init` — body may use `order_uri`, or `bom_uri` / `bom_ldp_uri` / `bom_solid_uri` / unique `content_id` / `data_uri` / `hl` (values may be `hl:` / `ni:` / http) via the registry (legacy `order_cid` / `bom_cid` / `data_cid` → 400; ambiguous → 409 `{bom_ids}`). Set `CAT_NODE_HOST` to a peer-reachable address (or rely on Solid `bom_solid_uri` in `hl:` hints); `127.0.0.1` is not mesh-usable.
 ### Status
 
@@ -112,7 +112,7 @@ Exit `0` only when Flask is listening **and** ContentStore is ready; otherwise `
 Content-store-only status (API up/down, no Flask check):
 
 ```bash
-uv run python data/input/structure/infrastructure/content_store_utils.py status
+uv run python data/inputs/structure/infrastructure/content_store_utils.py status
 ```
 
 ### Stop

@@ -13,7 +13,7 @@ Durable **CAT product** retrieval after a run remains IPFS (`invoice` integratio
 not MinIO scratch. Durable MinIO is for **Entity Relationship lookups** across Structure
 generations — not an IPFS substitute. See [`STORAGE.md`](./STORAGE.md).
 
-Access is **InfraStructure-as-Code** (directory model): `data/input/structure/infrastructure/`
+Access is **InfraStructure-as-Code** (directory model): `data/inputs/iris/structure/infrastructure/`
 is CID’d as `infrastructure_cid`. Runtime resolution is `ObjectStore` via
 `InfraStructure.obj_store_context()` — **not** a Runtime field. Scratch:
 `begin_job` / `write_job_scratch` / `download_job_result` / `JobHandle`. Durable Entity
@@ -24,7 +24,7 @@ use Consoles, S3 API, or `obj_store_utils.py` CLI.
 #### Automatic lifecycle
 
 Structure Terraform (`Structure.deploy()` / `redeploy()` / `reconcile()`) starts both
-MinIOs in `data/input/structure/infrastructure/main.tf`:
+MinIOs in `data/inputs/iris/structure/infrastructure/main.tf`:
 
 **Scratch** (`shell_script.docker_compose_minio_scratch` + `minio_scratch_compose.yaml`):
 
@@ -89,20 +89,20 @@ when promote is used (otherwise `null`).
 
 ```bash
 # Scratch
-uv run python data/input/structure/infrastructure/obj_store_utils.py list-jobs
-uv run python data/input/structure/infrastructure/obj_store_utils.py list-files <job_uuid>
-uv run python data/input/structure/infrastructure/obj_store_utils.py get-file <job_uuid> <name.csv>
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py list-jobs
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py list-files <job_uuid>
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py get-file <job_uuid> <name.csv>
 
 # Durable Entity Relationship
-uv run python data/input/structure/infrastructure/obj_store_utils.py write-er <structure_id> <name> <local_path>
-uv run python data/input/structure/infrastructure/obj_store_utils.py list-er <structure_id>
-uv run python data/input/structure/infrastructure/obj_store_utils.py promote-er <structure_id> <name>
-uv run python data/input/structure/infrastructure/obj_store_utils.py resolve-er <name>
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py write-er <structure_id> <name> <local_path>
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py list-er <structure_id>
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py promote-er <structure_id> <name>
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py resolve-er <name>
 
 # Pointer-aware GC (roots = er/current/*; never runs on Structure destroy)
-uv run python data/input/structure/infrastructure/obj_store_utils.py gc-er --dry-run
-uv run python data/input/structure/infrastructure/obj_store_utils.py gc-er --delete
-uv run python data/input/structure/infrastructure/obj_store_utils.py gc-er --structure-id <id> --delete --force
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py gc-er --dry-run
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py gc-er --delete
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py gc-er --structure-id <id> --delete --force
 ```
 
 Env overrides: `MINIO_SCRATCH_*` (scratch; `MINIO_*` still accepted as fallback),
