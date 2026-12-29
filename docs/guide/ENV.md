@@ -38,9 +38,8 @@ To add new operator keys, copy lines from `.env.example` into the existing `.env
 | `CAT_NODE_HOST` / `CAT_NODE_PORT` | `127.0.0.1` / `5000` | Flask bind + client URL + `node_uri` |
 | `CAT_NODE_DID` | `{CATS_HOME}/.cats/node_did.json` | Override Node `did:key` |
 | `IPFS_API_HOST` / `IPFS_API_PORT` | `127.0.0.1` / `5001` | Optional Kubo HTTP API |
-| `CATS_IO_PARTITIONS` | `1` | Process IoPort partition count |
 | `CATS_IO_VIA_JOB` | unset (false) | IoPort via Ray job when `1`/`true`/`yes`/`on` |
-| `CATS_SBOM` | unset (false) | Order eBOM stems (`function_sbom` / `structure_sbom` / `input_data_sbom`) and Invoice `runtime_sbom` when `1`/`true`/`yes`/`on`; default CFL demos stay off |
+| `CATS_SBOM` | unset (false) | Software sBOM citations when `1`/`true`/`yes`/`on`. Software (Source sBOM): Order `function_sbom` / `structure_sbom` / `input_data_sbom` (SPDX 3, and DCAT 3 for the lot). Software (Analyzed sBOM): Invoice `runtime_sbom` (CycloneDX of the Plant image). The Software (Build sBOM) is a separate kind, one SPDX 3 document per image build (Plant and Executor); this flag does not write it. Default CFL demos stay off. The flag's citations are not the Specification (eBOM) and not the Service BOM (the signed ExecutionBom). |
 | `SOLID_*` | unset (Solid off) | Control-plane pod; see [`SOLID.md`](../provenance/SOLID.md) |
 
 `.env` is gitignored. Do **not** put `CATS_HOME`, `TF_DATA_DIR`,
