@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.23.13"
+__generated_with = "0.25.1"
 app = marimo.App()
 
 
@@ -429,8 +429,10 @@ def _(mo):
     mo.md(r"""
     ##### P5 SysML v2 eBOM view
 
-    Compile the minimal Quantum (six part defs, five INTEROP ports, one
-    `ArchitecturalQuantum` usage) **from** this catalog Order into CAS JSON-LD.
+    The catalog Order fetched above is the mBOM: a `prov:Plan` with `@context`,
+    `@type`, and `@id` beside `function_uri` and `structure_uri`. Compile the
+    minimal Quantum (six part defs, five INTEROP ports, one
+    `ArchitecturalQuantum` usage) **from** that Order into CAS JSON-LD.
     Factory / Executor do not read the file. Stale `contentId` fails the check,
     not `execute`. Do not remint.
     """)

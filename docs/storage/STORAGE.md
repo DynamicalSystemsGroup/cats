@@ -106,9 +106,9 @@ config are **not** Runtime fields. Inspection uses MinIO Consoles / S3 / `obj_st
 CLI — not a CAT Node HTTP API:
 
 ```bash
-uv run python data/input/structure/infrastructure/obj_store_utils.py list-jobs
-uv run python data/input/structure/infrastructure/obj_store_utils.py resolve-er <name>
-uv run python data/input/structure/infrastructure/obj_store_utils.py gc-er --dry-run
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py list-jobs
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py resolve-er <name>
+uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py gc-er --dry-run
 ```
 
 See [`MinIO.md`](./MinIO.md) and [`BOM.md`](../provenance/BOM.md) for Invoice stage CIDs.
@@ -118,6 +118,7 @@ See [`MinIO.md`](./MinIO.md) and [`BOM.md`](../provenance/BOM.md) for Invoice st
 - [`NodeLifeCycle.md`](../guide/NodeLifeCycle.md) — start / stop / status / ensure (Node process lifecycle)
 - [`INTEROP.md`](./INTEROP.md) — prove Plant/T&D interoperability per AQ component (incl. second Plant)
 - [`MinIO.md`](./MinIO.md) — operate the Structure MinIO shared object store
+- [`SCALABLE.md`](./SCALABLE.md) — target storage types for a Node that must grow past local `.cats`
 - [`IPFS.md`](./IPFS.md) — optional host Kubo content-store facet; CAS-only `TransportContext`
 - [`DASHBOARDS.md`](../guide/DASHBOARDS.md) — MinIO Console and IPFS WebUI
 - [`LineageOfProvenance.md`](../provenance/LineageOfProvenance.md) — CIDs as Data Provenance Records
