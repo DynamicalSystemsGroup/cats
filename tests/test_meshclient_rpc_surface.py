@@ -88,8 +88,8 @@ def test_fetch_ipfs_object_uses_cas_bytes(tmp_path, monkeypatch):
 
 def test_create_order_request_default_endpoint_is_init(monkeypatch, tmp_path):
     """create_order_request defaults endpoint to /cat/node/init."""
-    from data.input.function.infrafunction import infrafunction_subproc
-    from data.input.function.process import (
+    from data.inputs.iris.function.infrafunction import infrafunction_subproc
+    from data.inputs.iris.function.process import (
         egress,
         ingress,
         integration_cache,
@@ -116,7 +116,7 @@ def test_create_order_request_default_endpoint_is_init(monkeypatch, tmp_path):
     data.mkdir()
     (data / 'f.csv').write_text('a\n')
 
-    def _put_dir(path):
+    def _put_dir(path, **_kwargs):
         from cats.network.cas import sha256_hex, to_ni
 
         name = Path(path).name
@@ -219,3 +219,169 @@ def test_cat_submit_uses_requests(monkeypatch, tmp_path, capsys):
     assert 'POST http://127.0.0.1:5000/cat/node/init' in captured
     assert 'done in' in captured
     assert '200' in captured
+
+
+def test_cat_submit_prints_the_stored_invoice(monkeypatch, tmp_path, capsys):
+    """catSubmit prints the Invoice CAS body. It does not format that body."""
+    from cats.network.cas.digest import from_ni
+    from cats.network.ldp.resource_store import stamp_abom
+
+    store = CasHttpStore(str(tmp_path))
+    order_id = store.put(
+        json.dumps(
+            {'endpoint': 'http://127.0.0.1:5000/cat/node/init'}
+        ).encode('utf-8')
+    )
+    invoice = {
+        'data_stages_uri': 'http://127.0.0.1:5000/ldp/cas/stages',
+        'data_uri': 'http://127.0.0.1:5000/ldp/cas/data',
+        'order_uri': 'http://127.0.0.1:5000/ldp/cas/order',
+        'seed_uri': 'http://127.0.0.1:5000/ldp/cas/seed',
+        'structure_as_executed_uri': 'http://127.0.0.1:5000/ldp/cas/structure',
+    }
+    stamp_abom(invoice)
+    invoice_id = store.put((json.dumps(invoice) + '\n').encode('utf-8'))
+    raw_invoice = store.get(invoice_id)
+    stored = json.loads(
+        raw_invoice.decode('utf-8')
+        if isinstance(raw_invoice, (bytes, bytearray))
+        else raw_invoice
+    )
+    assert stored['@type'] == 'prov:Entity'
+    assert '@id' not in stored
+    invoice_uri = f'http://127.0.0.1:5000/ldp/invoices/{from_ni(invoice_id)}'
+    client = ContentMesh(ipfsClient=None, CATS_HOME=str(tmp_path))
+    monkeypatch.setattr(client, 'ensure_bootstrap_content_store', lambda: None)
+
+    class _Resp:
+        status_code = 200
+        ok = True
+        content = b'{}'
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {'bom': {'invoice_uri': invoice_uri}}
+
+    monkeypatch.setattr(
+        content_mesh_mod.requests, 'post', lambda *args, **kwargs: _Resp()
+    )
+    client.catSubmit({
+        'content_id': order_id,
+        'order_uri': f'http://127.0.0.1:5000/ldp/orders/{from_ni(order_id)}',
+    })
+    captured = capsys.readouterr().out
+    assert 'Enterprise Resource Planning (ERP):' in captured
+    assert ' -    Class: Invoice' in captured
+    assert ' -   Format: aBOM (as-built BOM)' in captured
+    assert ' - Ontology: prov:Entity' in captured
+    assert "'@type': 'prov:Entity'" in captured
+    assert "'prov': 'http://www.w3.org/ns/prov#'" in captured
+    assert "'data_uri': 'http://127.0.0.1:5000/ldp/cas/data'" in captured
+
+
+def test_flatten_bom_returns_inspect_tree_without_mutating_response():
+    """flatten_bom returns uri slots + flat; execute envelope is unchanged."""
+    from copy import deepcopy
+
+    bodies = {
+        'inv': {
+            'order_uri': 'ord',
+            'data_uri': 'dat',
+            'seed_uri': 'seed',
+            'data_stages_uri': 'stages',
+            'structure_as_executed_uri': 'sae',
+        },
+        'ord': {
+            'function_uri': 'fn',
+            'structure_uri': 'st',
+            'invoice_uri': 'ii',
+        },
+        'fn': {'k': 'function'},
+        'st': {'k': 'structure'},
+        'ii': {'k': 'input-invoice'},
+        'seed': {'seed': 'abc', 'rng_seed': 1, 'num_partitions': 2},
+        'stages': {'egressed_data_uri': 'dat'},
+        'sae': {
+            'plant_as_executed_uri': 'plt',
+            'infrastructure_as_executed_uri': 'iae',
+        },
+        'plt': {'rebuilt': False},
+        'iae': {'object_store_as_executed_uri': 'ose'},
+        'ose': {'minio_scratch_bucket': 'cats-scratch'},
+        'log': {'k': 'log'},
+    }
+
+    def fake_fetch(obj, stem):
+        key = obj.get(f'{stem}_uri')
+        if key is None or key not in bodies:
+            return None
+        return deepcopy(bodies[key])
+
+    client = ContentMesh(ipfsClient=None, CATS_HOME=None)
+    client._fetch_ref = fake_fetch
+    bom = {'invoice_uri': 'inv', 'log_uri': 'log'}
+    envelope = {'content_id': 'bom-id', 'bom': bom}
+    tree = client.flatten_bom(envelope)
+    assert 'flat_bom' not in envelope
+    assert envelope['content_id'] == 'bom-id'
+    assert envelope['bom'] is bom
+    assert 'content_id' not in tree
+    assert 'data_stages' not in tree
+    assert 'plant' not in tree
+    invoice = tree['invoice']
+    assert invoice['order_uri'] == 'ord'
+    assert 'order' not in invoice
+    order = invoice['flat']['order']
+    assert order['flat']['function'] == {'k': 'function'}
+    assert order['flat']['structure'] == {'k': 'structure'}
+    assert order['flat']['invoice'] == {'k': 'input-invoice'}
+    assert invoice['flat']['seed']['seed'] == 'abc'
+    assert invoice['flat']['data_stages']['egressed_data_uri'] == 'dat'
+    sae = invoice['flat']['structure_as_executed']
+    assert sae['flat']['plant_as_executed'] == {'rebuilt': False}
+    infra = sae['flat']['infrastructure_as_executed']
+    assert infra['object_store_as_executed_uri'] == 'ose'
+    assert infra['flat']['object_store_as_executed'] == {
+        'minio_scratch_bucket': 'cats-scratch'
+    }
+    assert tree['log'] == {'k': 'log'}
+    assert 'flat' not in tree['log']
+
+
+def test_flatten_bom_max_depth_stops_expansions():
+    from copy import deepcopy
+
+    bodies = {
+        'inv': {'order_uri': 'ord'},
+        'ord': {'function_uri': 'fn'},
+        'fn': {'k': 'function'},
+        'log': {'k': 'log'},
+    }
+
+    def fake_fetch(obj, stem):
+        key = obj.get(f'{stem}_uri')
+        if key is None or key not in bodies:
+            return None
+        return deepcopy(bodies[key])
+
+    client = ContentMesh(ipfsClient=None, CATS_HOME=None)
+    client._fetch_ref = fake_fetch
+    envelope = {'bom': {'invoice_uri': 'inv', 'log_uri': 'log'}}
+
+    zero = client.flatten_bom(envelope, max_depth=0)
+    assert zero['invoice'] is None
+    assert zero['log'] is None
+    assert zero['invoice_uri'] == 'inv'
+    assert zero['log_uri'] == 'log'
+
+    one = client.flatten_bom(envelope, max_depth=1)
+    assert one['invoice']['order_uri'] == 'ord'
+    assert 'flat' not in one['invoice']
+    assert one['log'] == {'k': 'log'}
+
+    two = client.flatten_bom(envelope, max_depth=2)
+    order = two['invoice']['flat']['order']
+    assert order['function_uri'] == 'fn'
+    assert 'flat' not in order

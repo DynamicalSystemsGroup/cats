@@ -24,7 +24,7 @@ from cats.network.bootstrap import (
     _bootstrap_content_store_utils_path,
     _load_bootstrap_content_store_module,
 )
-from cats.network.cas import equality_id, ref_id, ref_uri, set_ref
+from cats.network.cas import equality_id, from_ni, ref_id, ref_uri, set_ref
 from cats.network.named_binds import (
     is_stock_function_callable,
     named_bind_payload,
@@ -35,9 +35,60 @@ from cats.network.node_http import _activity_spinner
 from cats.network.order import OrderOps
 from cats.network.packaging import (
     STRUCTURE_ROOT_DIRNAME,
+    is_structure_apply_residue,
     materialize_structure_root_files,
     stage_structure_root,
 )
+
+# JSON stems nested under parent ``flat`` (uri slots stay on the parent).
+# Opaque data / source / directory / stage bytes are never expanded.
+_FLAT_STEM_ORDER = (
+    'order',
+    'seed',
+    'data_stages',
+    'structure_as_executed',
+    'runtime_sbom',
+    'function_sbom',
+    'structure_sbom',
+    'input_data_sbom',
+    'function',
+    'structure',
+    'invoice',
+    'plant_as_executed',
+    'infrastructure_as_executed',
+    'object_store_as_executed',
+    'log',
+)
+
+
+def _reload_file_module(module):
+    """Re-exec a file-backed module so a live peer does not keep the first import."""
+    path = getattr(module, '__file__', None)
+    if not isinstance(path, str) or not os.path.isfile(path):
+        return module
+    return importlib.reload(module)
+
+
+def _rebind(obj):
+    """Return ``obj`` from its module after that module is re-read from disk."""
+    module_name = getattr(obj, '__module__', None)
+    qualname = getattr(obj, '__qualname__', None)
+    if not isinstance(module_name, str) or not isinstance(qualname, str):
+        return obj
+    if module_name.startswith('builtins'):
+        return obj
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError:
+        return obj
+    module = _reload_file_module(module)
+    target = module
+    try:
+        for part in qualname.split('.'):
+            target = getattr(target, part)
+    except AttributeError:
+        return obj
+    return target
 
 
 class ContentMesh(OrderOps):
@@ -159,7 +210,10 @@ class ContentMesh(OrderOps):
                 'order_request requires content_id, order_uri, or legacy order_cid'
             )
 
-        print("Order:")
+        print("Manufacturing Execution System (MES):")
+        print(" -    Class: Order")
+        print(" -   Format: mBOM (Manifacturing BOM)")
+        print(" - Ontology: prov:Plan")
         # Fetch by equality id (CAS / legacy CID); order_uri is for HTTP intake only.
         order = json.loads(self.cat(order_id))
         print()
@@ -213,6 +267,28 @@ class ContentMesh(OrderOps):
         )
         output_bom = response.json()
         output_bom['POST'] = curl_cmd
+        bom = output_bom.get('bom') if isinstance(output_bom, dict) else None
+        invoice_uri = bom.get('invoice_uri') if isinstance(bom, dict) else None
+        if isinstance(invoice_uri, str):
+            invoice_id = content_id_from_uri(
+                invoice_uri, cats_home=self.CATS_HOME
+            )
+            if invoice_id:
+                raw = self.cat(invoice_id)
+                text = (
+                    raw.decode('utf-8')
+                    if isinstance(raw, (bytes, bytearray))
+                    else raw
+                )
+                invoice = json.loads(text)
+                print()
+                print("Enterprise Resource Planning (ERP):")
+                print(" -    Class: Invoice")
+                print(" -   Format: aBOM (as-built BOM)")
+                print(" - Ontology: prov:Entity")
+                print()
+                pprint(invoice)
+                print()
         return output_bom
     def put_bytes(self, data: bytes, *, media_type: str | None = None) -> str:
         """CAS-only put; return ``ni:`` and register Node locator."""
@@ -233,20 +309,20 @@ class ContentMesh(OrderOps):
             media_type=media_type,
         )
 
-    def put_tree(self, directory: str) -> str:
+    def put_tree(self, directory: str, *, ignore=None) -> str:
         """CAS directory manifest put; return ``ni:`` of the manifest."""
         if self.CATS_HOME is None:
             raise RuntimeError('ContentMesh.CATS_HOME required for CAS put_tree')
         from cats.network.cas import CasHttpStore, LocatorIndex, put_tree
 
         store = CasHttpStore(self.CATS_HOME)
-        content_id = put_tree(store, directory)
+        content_id = put_tree(store, directory, ignore=ignore)
         LocatorIndex(self.CATS_HOME).put_cas_node_locator(
             content_id, media_type='application/json'
         )
         return content_id
 
-    def put_dir(self, filepath: str):
+    def put_dir(self, filepath: str, *, ignore=None):
         self.ensure_bootstrap_content_store()
         if self.CATS_HOME is None:
             raise RuntimeError(
@@ -254,7 +330,7 @@ class ContentMesh(OrderOps):
                 '(CAS-only; no Kubo add fallback)'
             )
         name = filepath.split('/')[-1]
-        dir_id = self.put_tree(filepath)
+        dir_id = self.put_tree(filepath, ignore=ignore)
         return dir_id, name
 
     def put_file(self, filepath):
@@ -287,15 +363,28 @@ class ContentMesh(OrderOps):
             root_id, _ = self.put_dir(root_staging)
         finally:
             shutil.rmtree(staging_parent, ignore_errors=True)
-        plant_id, _ = self.put_dir(os.path.join(structure_filepath, 'plant'))
+        plant_id, _ = self.put_dir(
+            os.path.join(structure_filepath, 'plant'),
+            ignore=is_structure_apply_residue,
+        )
         infrastructure_id, _ = self.put_dir(
-            os.path.join(structure_filepath, 'infrastructure')
+            os.path.join(structure_filepath, 'infrastructure'),
+            ignore=is_structure_apply_residue,
         )
         pairing = {}
         set_ref(pairing, 'root', root_id)
         set_ref(pairing, 'plant', plant_id)
         set_ref(pairing, 'infrastructure', infrastructure_id)
         return pairing
+
+    def bundle_digest(self, structure_content_id: str) -> str:
+        """``sha256:`` spelling of a Structure pairing content id.
+
+        ``structure_content_id`` is the ``ni:`` id ``put_json`` returns for
+        the pairing object. The hex is ``from_ni`` of that id, not a second
+        hash. Demo Orders keep the ``ni:`` form.
+        """
+        return 'sha256:' + from_ni(structure_content_id)
 
     def _fetch_ref(self, obj, stem):
         """Load JSON for ``stem`` via ``*_uri`` or legacy ``*_cid`` / equality id."""
@@ -304,51 +393,76 @@ class ContentMesh(OrderOps):
             return None
         return json.loads(self.cat(key))
 
-    def flatten_bom(self, bom_response):
+    def _flatten_keep_uris(self, obj, max_depth, visited):
+        """Copy ``obj``, nest allowlisted JSON refs under ``flat``.
+
+        ``max_depth`` is remaining expansions (same counter as
+        ``flatten_uri_dict``). At 0, uri slots stay and ``flat`` is omitted.
+        """
+        if not isinstance(obj, dict):
+            return obj
+        out = dict(obj)
+        if max_depth <= 0:
+            return out
+        bag = {}
+        for stem in _FLAT_STEM_ORDER:
+            key = ref_uri(obj, stem) or ref_id(
+                obj, stem, cats_home=self.CATS_HOME
+            )
+            if not key:
+                continue
+            if key in visited:
+                continue
+            payload = self._fetch_ref(obj, stem)
+            if payload is None:
+                continue
+            child_visited = visited | {key}
+            if isinstance(payload, dict):
+                payload = self._flatten_keep_uris(
+                    payload, max_depth - 1, child_visited
+                )
+            bag[stem] = payload
+        if bag:
+            out['flat'] = bag
+        return out
+
+    def flatten_bom(self, bom_response, *, max_depth: int = 4):
+        """Fetch Invoice + log into an inspect tree (uri slots + ``flat``).
+
+        Reads ``bom_response["bom"]`` only. Does **not** mutate the execute
+        envelope. ``max_depth`` counts JSON expansions from the BOM (default 4
+        reaches ``object_store_as_executed``; Function ``process`` is not
+        inlined). ``max_depth <= 0`` returns uri slots only (no fetches).
+        """
         bom = bom_response["bom"]
+        invoice_key = ref_uri(bom, 'invoice') or ref_id(
+            bom, 'invoice', cats_home=self.CATS_HOME
+        )
+        log_key = ref_uri(bom, 'log') or ref_id(
+            bom, 'log', cats_home=self.CATS_HOME
+        )
+        if max_depth <= 0:
+            return {
+                'invoice': None,
+                'log': None,
+                'invoice_uri': invoice_key,
+                'log_uri': log_key,
+            }
         invoice = self._fetch_ref(bom, 'invoice')
         if invoice is None:
             raise RuntimeError('BOM missing invoice_uri / invoice_cid')
-        invoice['order'] = self._fetch_ref(invoice, 'order')
-        if invoice['order'] is None:
-            raise RuntimeError('Invoice missing order_uri / order_cid')
-        seed = self._fetch_ref(invoice, 'seed')
-        if seed is not None:
-            invoice['seed'] = seed
-        data_stages = self._fetch_ref(invoice, 'data_stages')
-        if data_stages is not None:
-            invoice['data_stages'] = data_stages
-        order = invoice['order']
-        order['flat'] = {
-            'function': self._fetch_ref(order, 'function'),
-            'structure': self._fetch_ref(order, 'structure'),
-            'invoice': self._fetch_ref(order, 'invoice'),
-        }
-        structure_as_executed = None
-        plant = None
-        infrastructure_as_executed = None
-        object_store_as_executed = None
-        structure_as_executed = self._fetch_ref(invoice, 'structure_as_executed')
-        if structure_as_executed is not None:
-            plant = self._fetch_ref(structure_as_executed, 'plant_as_executed')
-            infrastructure_as_executed = self._fetch_ref(
-                structure_as_executed, 'infrastructure_as_executed'
-            )
-            if infrastructure_as_executed is not None:
-                object_store_as_executed = self._fetch_ref(
-                    infrastructure_as_executed, 'object_store_as_executed'
-                )
+        visited = {invoice_key} if invoice_key else set()
+        invoice = self._flatten_keep_uris(invoice, max_depth - 1, visited)
         log = self._fetch_ref(bom, 'log')
-        bom_response["flat_bom"] = {
+        if log is not None:
+            log_visited = set(visited)
+            if log_key:
+                log_visited.add(log_key)
+            log = self._flatten_keep_uris(log, max_depth - 1, log_visited)
+        return {
             'invoice': invoice,
-            'data_stages': data_stages,
             'log': log,
-            'structure_as_executed': structure_as_executed,
-            'plant': plant,
-            'infrastructure_as_executed': infrastructure_as_executed,
-            'object_store_as_executed': object_store_as_executed,
         }
-        return bom_response
 
     def initBOMjson(self,
         structure_id: str, structure_filepath: str, function_id: str, init_data_id: str,
@@ -468,7 +582,7 @@ class ContentMesh(OrderOps):
         raw = self.catObj(slot_id)
         spec = parse_named_bind_leaf(raw)
         if spec is None:
-            return pickle.loads(raw)
+            return _rebind(pickle.loads(raw))
         leaf_id = named_bind_source_id(spec)
         expected_id = equality_id(expected_source_id)
         if leaf_id != expected_id:
@@ -485,6 +599,7 @@ class ContentMesh(OrderOps):
             raise RuntimeError(
                 f'named bind failed to import module {spec["module"]!r}: {exc}'
             ) from exc
+        module = _reload_file_module(module)
         try:
             target = module
             for part in spec['qualname'].split('.'):
@@ -543,8 +658,11 @@ class ContentMesh(OrderOps):
         )
         if not order_locator:
             raise RuntimeError('Invoice missing order_uri / order_cid')
-        self.get(content_id=order_locator, output=INPUT_HOME, filepath='order.json')
-        enhanced_bom['order'] = json.loads(open(f'{INPUT_HOME}/order.json', 'r').read())
+        with tempfile.TemporaryDirectory(prefix='cats-order-') as tmp:
+            self.get(content_id=order_locator, output=tmp, filepath='order.json')
+            enhanced_bom['order'] = json.loads(
+                open(os.path.join(tmp, 'order.json'), 'r').read()
+            )
 
         # Structure pairing nests root / plant / infrastructure (uri or legacy
         # cid) — see create_order_request(). Materialize all three so Structure
@@ -556,6 +674,12 @@ class ContentMesh(OrderOps):
             raise RuntimeError('Order missing structure_uri / structure_cid')
         structure = json.loads(self.cat(structure_locator))
         structure_filepath = enhanced_bom['order']['structure_filepath']
+        rel = structure_filepath.replace('\\', '/').strip('/')
+        parent = os.path.dirname(rel)
+        input_root = os.path.join(INPUT_HOME, parent) if parent else INPUT_HOME
+        os.makedirs(input_root, exist_ok=True)
+        with open(os.path.join(input_root, 'order.json'), 'w', encoding='utf-8') as handle:
+            json.dump(enhanced_bom['order'], handle)
         root_id = ref_id(structure, 'root', cats_home=self.CATS_HOME)
         plant_id = ref_id(structure, 'plant', cats_home=self.CATS_HOME)
         infrastructure_id = ref_id(
@@ -617,11 +741,11 @@ class ContentMesh(OrderOps):
             ref_uri(function, 'infrafunction_source') or infrafunction_source_id
         )
         self.get(
-            content_id=process_source_locator, output=INPUT_HOME,
+            content_id=process_source_locator, output=input_root,
             filepath=os.path.join('function', 'process'),
         )
         self.get(
-            content_id=infrafunction_source_locator, output=INPUT_HOME,
+            content_id=infrafunction_source_locator, output=input_root,
             filepath=os.path.join('function', 'infrafunction'),
         )
         return deepcopy(enhanced_bom), bom

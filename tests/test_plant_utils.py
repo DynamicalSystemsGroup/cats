@@ -9,7 +9,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 PLANT_UTILS = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'plant'
     / 'plant_utils.py'
@@ -87,7 +88,7 @@ def test_plant_context_snapshot_shape():
 
 def test_load_plant_utils_from_structure_home():
     """load_plant_utils resolves PlantContext helpers from Structure home."""
-    structure_home = str(REPO_ROOT / 'data' / 'input' / 'structure')
+    structure_home = str(REPO_ROOT / 'data' / 'inputs' / 'iris' / 'structure')
     mod = plant_utils.load_plant_utils(structure_home)
     assert hasattr(mod, 'PlantContext')
     assert hasattr(mod, 'cleanup_stale_plant_state')

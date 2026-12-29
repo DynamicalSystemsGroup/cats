@@ -10,6 +10,31 @@ STRUCTURE_ROOT_FILES = (
     'outputs.tf',
     '.terraform.lock.hcl',
 )
+# Apply residue hashed out of plant/ / infrastructure/ so a second
+# create_order_request after execute still carries Structure (same as-Code).
+# Keep ``.terraform.lock.hcl`` — that is as-Code, not apply output.
+STRUCTURE_APPLY_RESIDUE_DIRS = frozenset(
+    {'.terraform', '.terraform-data', '__pycache__'}
+)
+STRUCTURE_APPLY_RESIDUE_FILES = frozenset(
+    {
+        'terraform.tfstate',
+        'terraform.tfstate.backup',
+        '.terraform.tfstate.lock.info',
+        'terraform.tfstate.lock.info',
+        '.applied-structure.id',
+        '.applied-structure.cid',
+    }
+)
+
+
+def is_structure_apply_residue(rel: str) -> bool:
+    """True when ``rel`` is terraform/apply noise, not Structure as-Code."""
+    parts = (rel or '').replace('\\', '/').split('/')
+    if any(part in STRUCTURE_APPLY_RESIDUE_DIRS for part in parts):
+        return True
+    name = parts[-1] if parts else ''
+    return name in STRUCTURE_APPLY_RESIDUE_FILES or name.endswith('.pyc')
 
 
 def stage_structure_root(structure_filepath, staging_parent=None):
@@ -83,11 +108,29 @@ def materialize_structure_root_files(fetched_root_dir, structure_home):
 # infrafunction_source_cid (sibling of structure/ under input/).
 FUNCTION_PACKAGE_NAMES = ('process', 'infrafunction')
 
+def order_structure_filepath(structure_filepath, inputs_home):
+    """Order ``structure_filepath`` relative to ``data/inputs``.
+
+    ``…/data/inputs/iris/structure`` is stored as ``iris/structure``. A path
+    outside that home keeps its directory name, which tests materialize
+    under the inputs root they pass in.
+    """
+    structure_filepath = os.path.abspath(structure_filepath.rstrip('/'))
+    inputs_home = os.path.abspath(inputs_home)
+    try:
+        inside = os.path.commonpath([structure_filepath, inputs_home]) == inputs_home
+    except ValueError:
+        inside = False
+    if inside and structure_filepath != inputs_home:
+        return os.path.relpath(structure_filepath, inputs_home).replace(os.sep, '/')
+    return os.path.basename(structure_filepath)
+
+
 def resolve_function_package_dirs(structure_filepath):
     """Return ``{process, infrafunction}`` paths beside Structure under ``function/``.
 
-    ``structure_filepath`` is ``…/input/structure`` → packages live at
-    ``…/input/function/{process,infrafunction}``.
+    ``structure_filepath`` is ``…/inputs/<name>/structure`` → packages live at
+    ``…/inputs/<name>/function/{process,infrafunction}``.
     """
     structure_filepath = structure_filepath.rstrip('/')
     function_home = os.path.join(os.path.dirname(structure_filepath), 'function')

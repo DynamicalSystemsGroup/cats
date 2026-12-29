@@ -6,7 +6,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 TRANSPORT_PORT_PY = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'function'
     / 'process'
     / 'transport_port.py'
@@ -15,12 +16,13 @@ EXECUTOR_TRANSPORT_PORT_PY = (
     REPO_ROOT / 'cats' / 'executor' / 'function' / 'transport_port.py'
 )
 PROCESS_PY = (
-    REPO_ROOT / 'data' / 'input' / 'function' / 'process' / 'callables.py'
+    REPO_ROOT / 'data' / 'inputs' / 'iris' / 'function' / 'process' / 'callables.py'
 )
 TRANSPORT_UTILS = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'infrastructure'
     / 'transport_utils.py'
@@ -55,7 +57,7 @@ class _FakeTransport:
 def test_fake_and_facade_satisfy_transport_port_protocol():
     """Fake transport and Executor facade both satisfy Function TransportPort."""
     from cats.executor.function.transport_port import as_transport_port
-    from data.input.function.process.transport_port import TransportPort
+    from data.inputs.iris.function.process.transport_port import TransportPort
 
     fake = _FakeTransport()
     assert isinstance(fake, TransportPort)

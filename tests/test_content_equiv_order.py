@@ -8,6 +8,9 @@ import pytest
 
 from cats.network.registry import (
     assert_order_content_equiv,
+    assert_order_function_content_equiv,
+    assert_order_invoice_content_equiv,
+    assert_order_structure_content_equiv,
     assert_order_subcomponent_equiv,
 )
 
@@ -80,6 +83,12 @@ def test_order_function_fetch_equiv():
         http_get=http_get,
     )
     assert out == function
+    assert_order_function_content_equiv(
+        function,
+        content_mesh=mesh,
+        http_get_json=http_get_json,
+        http_get=http_get,
+    )
 
 
 def test_order_structure_fetch_equiv():
@@ -109,6 +118,12 @@ def test_order_structure_fetch_equiv():
         http_get=http_get,
     )
     assert out == structure
+    assert_order_structure_content_equiv(
+        structure,
+        content_mesh=mesh,
+        http_get_json=http_get_json,
+        http_get=http_get,
+    )
 
 
 def test_order_invoice_fetch_equiv_with_data():
@@ -127,6 +142,12 @@ def test_order_invoice_fetch_equiv_with_data():
         http_get=http_get,
     )
     assert out == invoice
+    assert_order_invoice_content_equiv(
+        invoice,
+        content_mesh=mesh,
+        http_get_json=http_get_json,
+        http_get=http_get,
+    )
 
 
 def test_order_input_invoice_ignores_registry_output_invoice():
@@ -184,6 +205,144 @@ def test_order_content_equiv_umbrella():
         http_get_json=http_get_json,
         http_get=http_get,
     )
+
+
+def test_order_ebom_stems_fetch_equiv():
+    fn_sbom_uri = 'http://n/ldp/cas/fnsbom'
+    st_sbom_uri = 'http://n/ldp/cas/stsbom'
+    nest_uri = 'http://n/ldp/cas/indatasbom'
+    dcat_uri = 'http://n/ldp/cas/dcat'
+    spdx_uri = 'http://n/ldp/cas/spdx'
+    fn_sbom = {'spdxVersion': '3.0.1', 'name': 'function'}
+    st_sbom = {'spdxVersion': '3.0.1', 'name': 'structure'}
+    nest = {'dcat_uri': dcat_uri, 'spdx_uri': spdx_uri}
+    dcat = {'@type': 'dcat:Catalog'}
+    spdx = {'spdxVersion': '3.0.1', 'name': 'input'}
+    order = {
+        'function_sbom_uri': fn_sbom_uri,
+        'structure_sbom_uri': st_sbom_uri,
+        'input_data_sbom_uri': nest_uri,
+    }
+    bodies = {
+        fn_sbom_uri: fn_sbom,
+        st_sbom_uri: st_sbom,
+        nest_uri: nest,
+        dcat_uri: dcat,
+        spdx_uri: spdx,
+    }
+    mesh = _mesh(bodies)
+    http_get_json, http_get = _http(bodies)
+    assert (
+        assert_order_subcomponent_equiv(
+            order,
+            'function_sbom',
+            content_mesh=mesh,
+            http_get_json=http_get_json,
+            http_get=http_get,
+        )
+        == fn_sbom
+    )
+    assert (
+        assert_order_subcomponent_equiv(
+            order,
+            'structure_sbom',
+            content_mesh=mesh,
+            http_get_json=http_get_json,
+            http_get=http_get,
+        )
+        == st_sbom
+    )
+    assert (
+        assert_order_subcomponent_equiv(
+            order,
+            'input_data_sbom',
+            content_mesh=mesh,
+            http_get_json=http_get_json,
+            http_get=http_get,
+        )
+        == nest
+    )
+    assert_order_content_equiv(
+        order,
+        content_mesh=mesh,
+        http_get_json=http_get_json,
+        http_get=http_get,
+    )
+
+
+def test_order_ebom_stems_missing_still_pass_umbrella():
+    order = {
+        'function_uri': 'http://n/f',
+        'structure_uri': 'http://n/s',
+        'invoice_uri': 'http://n/i',
+    }
+    bodies = {'http://n/f': {}, 'http://n/s': {}, 'http://n/i': {}}
+    mesh = _mesh(bodies)
+    http_get_json, http_get = _http(bodies)
+    assert (
+        assert_order_subcomponent_equiv(
+            order,
+            'function_sbom',
+            content_mesh=mesh,
+            http_get_json=http_get_json,
+            http_get=http_get,
+        )
+        is None
+    )
+    assert_order_content_equiv(
+        order,
+        content_mesh=mesh,
+        http_get_json=http_get_json,
+        http_get=http_get,
+    )
+
+
+def test_order_ebom_stem_unfetchable_fails():
+    order = {'function_sbom_uri': 'http://n/ldp/cas/missing'}
+    mesh = _mesh({})
+    http_get_json, http_get = _http({})
+    with pytest.raises((AssertionError, KeyError)):
+        assert_order_subcomponent_equiv(
+            order,
+            'function_sbom',
+            content_mesh=mesh,
+            http_get_json=http_get_json,
+            http_get=http_get,
+        )
+
+
+def test_order_input_data_sbom_missing_dcat_fails():
+    nest_uri = 'http://n/ldp/cas/indatasbom'
+    nest = {'spdx_uri': 'http://n/ldp/cas/spdx'}
+    order = {'input_data_sbom_uri': nest_uri}
+    bodies = {nest_uri: nest, 'http://n/ldp/cas/spdx': {'spdxVersion': '3.0.1'}}
+    mesh = _mesh(bodies)
+    http_get_json, http_get = _http(bodies)
+    with pytest.raises(AssertionError, match='dcat_uri'):
+        assert_order_subcomponent_equiv(
+            order,
+            'input_data_sbom',
+            content_mesh=mesh,
+            http_get_json=http_get_json,
+            http_get=http_get,
+        )
+
+
+def test_order_input_data_sbom_missing_spdx_fails():
+    nest_uri = 'http://n/ldp/cas/indatasbom'
+    nest = {'dcat_uri': 'http://n/ldp/cas/dcat'}
+    order = {'input_data_sbom_uri': nest_uri}
+    bodies = {nest_uri: nest, 'http://n/ldp/cas/dcat': {'@type': 'dcat:Catalog'}}
+    mesh = _mesh(bodies)
+    http_get_json, http_get = _http(bodies)
+    with pytest.raises(AssertionError, match='spdx_uri'):
+        assert_order_subcomponent_equiv(
+            order,
+            'input_data_sbom',
+            content_mesh=mesh,
+            http_get_json=http_get_json,
+            http_get=http_get,
+        )
 
 
 def test_order_fetch_mismatch_raises():

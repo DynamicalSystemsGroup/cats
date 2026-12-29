@@ -14,6 +14,8 @@ from cats.network.ldp.resource_store import (
     invoice_ldp_uri,
     order_ldp_path,
     order_ldp_uri,
+    published_abom,
+    stamp_abom,
 )
 from cats.network.ldp.routes import register_ldp_routes
 from cats.network.ldp.solid_client import (
@@ -45,6 +47,8 @@ __all__ = [
     'ldn_inbox_urls',
     'order_ldp_path',
     'order_ldp_uri',
+    'published_abom',
+    'stamp_abom',
     'register_ldp_routes',
     'resource_link_header',
     'solid_configured',

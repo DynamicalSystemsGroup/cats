@@ -20,10 +20,39 @@ from cats.network.cas import (
 from cats.network.ldp import BomLdpStore, fetch_bom_envelope
 from cats.network.node_http import _node_init_endpoint
 from cats.network.packaging import (
+    order_structure_filepath,
     resolve_function_package_dirs,
     stage_function_package,
 )
 from cats.network.registry import AmbiguousBomError, BomRegistry, RegistryError
+
+
+MBOM_CONTEXT = {
+    'prov': 'http://www.w3.org/ns/prov#',
+    'function_uri': {'@id': 'prov:used', '@type': '@id'},
+    'structure_uri': {'@id': 'prov:used', '@type': '@id'},
+    'invoice_uri': {'@id': 'prov:used', '@type': '@id'},
+}
+
+
+def stamp_mbom(order: dict) -> dict:
+    """Mark an Order as a ``prov:Plan``. The hashed body has no ``@id``."""
+    order.pop('@id', None)
+    order['@context'] = {
+        'prov': MBOM_CONTEXT['prov'],
+        'function_uri': dict(MBOM_CONTEXT['function_uri']),
+        'structure_uri': dict(MBOM_CONTEXT['structure_uri']),
+        'invoice_uri': dict(MBOM_CONTEXT['invoice_uri']),
+    }
+    order['@type'] = 'prov:Plan'
+    return order
+
+
+def published_mbom(order: dict, order_uri: str) -> dict:
+    """LDP copy of a stamped Order. ``@id`` is the Order locator."""
+    published = deepcopy(order)
+    published['@id'] = order_uri
+    return published
 
 
 class OrderOps:
@@ -32,9 +61,36 @@ class OrderOps:
     def _cats_home(self):
         return getattr(self, 'CATS_HOME', None)
 
+    def _inputs_home(self):
+        home = getattr(self, 'INPUTS_HOME', None)
+        if home:
+            return home
+        cats_home = self._cats_home()
+        if not cats_home:
+            return None
+        return os.path.join(cats_home, 'data', 'inputs')
+
+    def _order_structure_filepath(self, structure_filepath):
+        inputs_home = self._inputs_home()
+        if not inputs_home:
+            return os.path.basename(structure_filepath.rstrip('/'))
+        return order_structure_filepath(structure_filepath, inputs_home)
+
     def _stem_id(self, obj, stem):
         """Equality id from ``*_uri`` or legacy ``*_cid``."""
         return ref_id(obj, stem, cats_home=self._cats_home())
+
+    def _invoice_order_from_flat_bom(self, flat_bom):
+        """Invoice + Order from ``flatten_bom`` (``invoice.flat.order``)."""
+        invoice = flat_bom.get('invoice')
+        if not isinstance(invoice, dict):
+            raise RuntimeError('flatten_bom missing invoice')
+        order = (invoice.get('flat') or {}).get('order')
+        if not isinstance(order, dict):
+            raise RuntimeError(
+                'flatten_bom invoice.flat.order missing; increase max_depth'
+            )
+        return invoice, order
 
     def _cat_stem(self, obj, stem):
         """Fetch JSON for a stem via ``*_uri`` or equality id (AddressStore)."""
@@ -339,12 +395,35 @@ class OrderOps:
 
         order = deepcopy(order)
         order.pop('flat', None)
+        from cats.network.bom import attach_ebom_stems, strip_ebom_stems
+
+        strip_ebom_stems(order)
         set_ref(order, 'function', function_id)
         set_ref(order, 'structure', structure_id)
         set_ref(order, 'invoice', invoice_id)
         if structure_filepath is not None:
             order['structure_filepath'] = structure_filepath
         order['endpoint'] = _node_init_endpoint()
+        function_obj = None
+        structure_obj = None
+        try:
+            function_obj = json.loads(self.cat(function_id))
+        except Exception:
+            function_obj = {}
+        try:
+            structure_obj = json.loads(self.cat(structure_id))
+        except Exception:
+            structure_obj = {}
+        attach_ebom_stems(
+            order,
+            self,
+            function=function_obj if isinstance(function_obj, dict) else {},
+            function_id=function_id,
+            structure=structure_obj if isinstance(structure_obj, dict) else {},
+            structure_id=structure_id,
+            data_id=data_id,
+        )
+        stamp_mbom(order)
         order_id = self.put_json(order)
 
         cats_home = self._cats_home()
@@ -352,10 +431,10 @@ class OrderOps:
         inv_uri = None
         if cats_home:
             InvoiceLdpStore(cats_home).put(invoice_id, invoice)
-            OrderLdpStore(cats_home).put(order_id, order)
+            order_uri = order_ldp_uri(order_id)
+            OrderLdpStore(cats_home).put(order_id, published_mbom(order, order_uri))
             loc = LocatorIndex(cats_home)
             inv_uri = invoice_ldp_uri(invoice_id)
-            order_uri = order_ldp_uri(order_id)
             loc.put(invoice_id, uri=inv_uri, media_type='application/json')
             loc.put(order_id, uri=order_uri, media_type='application/json')
 
@@ -393,11 +472,13 @@ class OrderOps:
             hl=hl,
             **kwargs,
         )
-        flattened_bom = self.flatten_bom(cat_response)
-        flat_bom = deepcopy(flattened_bom['flat_bom'])
-        invoice = flat_bom['invoice']
-        order = invoice['order']
-        prev_function = order['flat']['function']
+        flat_bom = deepcopy(self.flatten_bom(cat_response))
+        invoice, order = self._invoice_order_from_flat_bom(flat_bom)
+        prev_function = (order.get('flat') or {}).get('function')
+        if prev_function is None:
+            raise RuntimeError(
+                'flatten_bom order.flat.function missing; increase max_depth'
+            )
         new_function_id = self._rebuild_function(
             prev_function,
             ingress_subproc=ingress_subproc,
@@ -455,11 +536,13 @@ class OrderOps:
             hl=hl,
             **kwargs,
         )
-        flattened_bom = self.flatten_bom(cat_response)
-        flat_bom = deepcopy(flattened_bom['flat_bom'])
-        invoice = flat_bom['invoice']
-        order = invoice['order']
-        prev_structure = order['flat']['structure']
+        flat_bom = deepcopy(self.flatten_bom(cat_response))
+        invoice, order = self._invoice_order_from_flat_bom(flat_bom)
+        prev_structure = (order.get('flat') or {}).get('structure')
+        if prev_structure is None:
+            raise RuntimeError(
+                'flatten_bom order.flat.structure missing; increase max_depth'
+            )
         pairing = self._resolve_structure_pairing(
             prev_structure,
             structure_filepath=structure_filepath,
@@ -473,7 +556,7 @@ class OrderOps:
         if structure_filepath_name is not None:
             structure_name = structure_filepath_name
         elif structure_filepath is not None:
-            structure_name = os.path.basename(structure_filepath.rstrip('/'))
+            structure_name = self._order_structure_filepath(structure_filepath)
         else:
             structure_name = order['structure_filepath']
 
@@ -549,10 +632,9 @@ class OrderOps:
             hl=hl,
             **kwargs,
         )
-        flattened_bom = self.flatten_bom(cat_response)
-        flat_bom = deepcopy(flattened_bom['flat_bom'])
-        invoice = flat_bom['invoice']
-        order = invoice['order']
+        flat_bom = deepcopy(self.flatten_bom(cat_response))
+        invoice, order = self._invoice_order_from_flat_bom(flat_bom)
+        order_flat = order.get('flat') or {}
 
         function_id = self._stem_id(order, 'function')
         if not function_id:
@@ -560,8 +642,13 @@ class OrderOps:
                 'prior Order missing function_uri / function_cid'
             )
         if function_requested:
+            prev_function = order_flat.get('function')
+            if prev_function is None:
+                raise RuntimeError(
+                    'flatten_bom order.flat.function missing; increase max_depth'
+                )
             function_id = self._rebuild_function(
-                order['flat']['function'], **function_kwargs
+                prev_function, **function_kwargs
             )
 
         structure_id = self._stem_id(order, 'structure')
@@ -571,8 +658,13 @@ class OrderOps:
             )
         structure_name = None
         if structure_requested:
+            prev_structure = order_flat.get('structure')
+            if prev_structure is None:
+                raise RuntimeError(
+                    'flatten_bom order.flat.structure missing; increase max_depth'
+                )
             pairing = self._resolve_structure_pairing(
-                order['flat']['structure'],
+                prev_structure,
                 structure_filepath=structure_filepath,
                 root_id=root_id,
                 plant_id=plant_id,
@@ -583,7 +675,7 @@ class OrderOps:
             if structure_filepath_name is not None:
                 structure_name = structure_filepath_name
             elif structure_filepath is not None:
-                structure_name = os.path.basename(structure_filepath.rstrip('/'))
+                structure_name = self._order_structure_filepath(structure_filepath)
             else:
                 structure_name = order['structure_filepath']
 
@@ -608,6 +700,7 @@ class OrderOps:
             data_dirpath,
             structure_filepath,
             endpoint=None,
+            num_partitions=1,
     ):
         from cats.network.ldp import (
             InvoiceLdpStore,
@@ -616,10 +709,18 @@ class OrderOps:
             order_ldp_uri,
         )
 
+        if (
+            isinstance(num_partitions, bool)
+            or not isinstance(num_partitions, int)
+            or num_partitions < 1
+        ):
+            raise ValueError(
+                f'num_partitions must be an int >= 1, got {num_partitions!r}'
+            )
         if endpoint is None:
             endpoint = _node_init_endpoint()
         self.ensure_bootstrap_content_store()
-        structure_name = os.path.basename(structure_filepath.rstrip('/'))
+        structure_name = self._order_structure_filepath(structure_filepath)
         pairing = self.structure_pairing(structure_filepath)
         # Ensure uri-only Structure pairing (convert any legacy *_cid keys).
         for stem in ('root', 'plant', 'infrastructure'):
@@ -672,6 +773,7 @@ class OrderOps:
             'integration_cache_subproc',
             self.bind_subproc(integration_cache_subproc, process_source_id),
         )
+        process['num_partitions'] = num_partitions
         # InfraFunction [Actuator]: dispatches the hotF (integrated_subproc)
         # onto the Plant (see Processor.Integration() in
         # cats/executor/function/__init__.py). Transport callables are not
@@ -699,6 +801,18 @@ class OrderOps:
         set_ref(order, 'function', function_id)
         set_ref(order, 'structure', structure_id)
         set_ref(order, 'invoice', invoice_id)
+        from cats.network.bom import attach_ebom_stems
+
+        attach_ebom_stems(
+            order,
+            self,
+            function=function,
+            function_id=function_id,
+            structure=pairing,
+            structure_id=structure_id,
+            data_id=data_id,
+        )
+        stamp_mbom(order)
         order_id = self.put_json(order)
         # Phase 2b: publish Order/Invoice LDP URIs (address of record).
         cats_home = self._cats_home()
@@ -706,10 +820,10 @@ class OrderOps:
         inv_uri = None
         if cats_home:
             InvoiceLdpStore(cats_home).put(invoice_id, invoice)
-            OrderLdpStore(cats_home).put(order_id, order)
+            order_uri = order_ldp_uri(order_id)
+            OrderLdpStore(cats_home).put(order_id, published_mbom(order, order_uri))
             loc = LocatorIndex(cats_home)
             inv_uri = invoice_ldp_uri(invoice_id)
-            order_uri = order_ldp_uri(order_id)
             loc.put(
                 invoice_id,
                 uri=inv_uri,

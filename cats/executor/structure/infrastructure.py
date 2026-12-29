@@ -20,23 +20,35 @@ from cats.executor.structure.plant import Plant
 _DOCKER_REQUIRED = (
     'Docker daemon is not running; Structure apply/destroy needs it for '
     'MinIO scratch and Plant / KubeRay (start Docker Desktop, then retry). '
-    'See docs/DEMO.md.'
+    'See docs/guide/DEMO.md.'
 )
 
 
 def docker_daemon_ready() -> bool:
-    """True when ``docker info`` can reach a running daemon."""
+    """True when ``docker info`` can reach a running daemon.
+
+    A busy Docker Desktop can leave ``docker info`` hanging past a short
+    timeout. That hang is not the same as a refused socket, so retry it
+    once with a longer wait. A fast non-zero exit still means the daemon
+    is down.
+    """
     if shutil.which('docker') is None:
         return False
-    try:
-        proc = subprocess.run(
-            ['docker', 'info'],
-            capture_output=True,
-            timeout=8,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return proc.returncode == 0
+    for attempt in range(2):
+        try:
+            proc = subprocess.run(
+                ['docker', 'info'],
+                capture_output=True,
+                timeout=30,
+            )
+        except subprocess.TimeoutExpired:
+            if attempt == 0:
+                continue
+            return False
+        except OSError:
+            return False
+        return proc.returncode == 0
+    return False
 
 
 def require_docker_daemon() -> None:
@@ -95,14 +107,24 @@ class InfraStructure:
         return _load_transport_utils_module(self.INPUT_STRUCTURE_HOME)
 
     def _load_content_store_module(self):
-        """Load Order-submitted infrastructure content-store utils."""
+        """Load content-store utils from the Order tree, or the shared file.
+
+        The helper is not input-specific. An Order structure may still carry
+        its own copy; otherwise the shared file under ``data/inputs/structure``
+        is used.
+        """
         path = os.path.join(
             self.INPUT_STRUCTURE_HOME,
             'infrastructure',
             'content_store_utils.py',
         )
         if not os.path.isfile(path):
-            raise FileNotFoundError(path)
+            from cats.network.bootstrap import _bootstrap_content_store_utils_path
+
+            cats_home = getattr(self.runtime, 'CATS_HOME', None)
+            path = _bootstrap_content_store_utils_path(cats_home)
+        if not path or not os.path.isfile(path):
+            raise FileNotFoundError(path or 'content_store_utils.py')
         spec = importlib.util.spec_from_file_location(
             'infrastructure_content_store_utils_order', path
         )

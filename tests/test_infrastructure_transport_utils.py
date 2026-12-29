@@ -10,13 +10,14 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 TRANSPORT_UTILS = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'infrastructure'
     / 'transport_utils.py'
 )
 PROCESS_PY = (
-    REPO_ROOT / 'data' / 'input' / 'function' / 'process' / 'callables.py'
+    REPO_ROOT / 'data' / 'inputs' / 'iris' / 'function' / 'process' / 'callables.py'
 )
 
 
@@ -129,7 +130,7 @@ def test_no_cats_network_peering_module():
 
 def test_process_port_uses_fake_transport():
     """Process ingress/egress/integration_cache accept a TransportPort duck type."""
-    from data.input.function import process as proc
+    from data.inputs.iris.function import process as proc
 
     fake = _FakeTransport()
     assert proc.ingress('QmA', fake) == ('cid-for-QmA', 'data_1')
@@ -159,7 +160,8 @@ def test_orphan_ipfs_connect_peers_sh_removed():
     orphan = (
         REPO_ROOT
         / 'data'
-        / 'input'
+        / 'inputs'
+        / 'iris'
         / 'structure'
         / 'infrastructure'
         / 'ipfs_connect_peers.sh'
@@ -172,7 +174,8 @@ def test_tf_no_ipfs_peer_or_host_daemon_resources():
     main_tf = (
         REPO_ROOT
         / 'data'
-        / 'input'
+        / 'inputs'
+        / 'iris'
         / 'structure'
         / 'infrastructure'
         / 'main.tf'
@@ -189,7 +192,8 @@ def test_ipfs_transport_compose_deleted():
     compose = (
         REPO_ROOT
         / 'data'
-        / 'input'
+        / 'inputs'
+        / 'iris'
         / 'structure'
         / 'infrastructure'
         / 'ipfs_transport_compose.yaml'

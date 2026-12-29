@@ -3,6 +3,7 @@ import hashlib
 import importlib
 import importlib.util
 import shutil
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -12,6 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from cats.executor.structure import InfraStructure
+from cats.executor.structure.infrastructure import docker_daemon_ready
 from cats.network import (
     ContentMesh,
     _bootstrap_content_store_utils_path,
@@ -22,11 +24,10 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 REPO_CONTENT_STORE_UTILS = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
     / 'structure'
     / 'infrastructure'
     / 'content_store_utils.py'
-
 )
 
 
@@ -69,16 +70,16 @@ def _infra_with_structure_home(structure_home: Path, cats_home: Path):
 
 
 def test_bootstrap_path_never_under_input_structure_home():
-    """Bootstrap ContentStore utils live under checkout input/, never jobs/."""
+    """Bootstrap ContentStore utils live under data/inputs/structure, never jobs/."""
     path = _bootstrap_content_store_utils_path(CATS_HOME)
     assert path is not None
     assert 'INPUT_STRUCTURE_HOME' not in path
     # Job-scoped structure homes live under data/jobs — bootstrap must not.
     assert '/jobs/' not in path.replace('\\', '/')
     assert path.endswith(
-        'data/input/structure/infrastructure/content_store_utils.py'
+        'data/inputs/structure/infrastructure/content_store_utils.py'
     ) or path.endswith(
-        'data\\input\\structure\\infrastructure\\content_store_utils.py'
+        'data\\inputs\\structure\\infrastructure\\content_store_utils.py'
     )
 
 
@@ -295,6 +296,41 @@ def test_destroy_runs_stale_structure_cleanup(tmp_path, monkeypatch):
     assert 'destroy' in infra.runtime.executeCMD.call_args.args[0]
 
 
+def test_docker_daemon_ready_retries_when_info_times_out(monkeypatch):
+    """A hung docker info is retried; the next success counts as ready."""
+    calls = {'n': 0}
+
+    def run(*_args, **_kwargs):
+        calls['n'] += 1
+        if calls['n'] == 1:
+            raise subprocess.TimeoutExpired(cmd='docker', timeout=30)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(
+        'cats.executor.structure.infrastructure.shutil.which',
+        lambda _name: '/usr/bin/docker',
+    )
+    monkeypatch.setattr(
+        'cats.executor.structure.infrastructure.subprocess.run',
+        run,
+    )
+    assert docker_daemon_ready() is True
+    assert calls['n'] == 2
+
+
+def test_docker_daemon_ready_false_when_info_exits(monkeypatch):
+    """A fast non-zero docker info is the daemon being down, not a hang."""
+    monkeypatch.setattr(
+        'cats.executor.structure.infrastructure.shutil.which',
+        lambda _name: '/usr/bin/docker',
+    )
+    monkeypatch.setattr(
+        'cats.executor.structure.infrastructure.subprocess.run',
+        lambda *_a, **_k: SimpleNamespace(returncode=1),
+    )
+    assert docker_daemon_ready() is False
+
+
 def test_apply_raises_when_docker_daemon_down(tmp_path, monkeypatch):
     """apply fails closed with a clear error when Docker is not running."""
     structure_home = tmp_path / 'order_structure'
@@ -405,7 +441,7 @@ def test_meshclient_bootstrap_probes_is_ready_not_ensure(tmp_path):
     utils_path = (
         cats_home
         / 'data'
-        / 'input'
+        / 'inputs'
         / 'structure'
         / 'infrastructure'
         / 'content_store_utils.py'

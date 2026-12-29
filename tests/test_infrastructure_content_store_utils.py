@@ -7,7 +7,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTENT_STORE_UTILS = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
     / 'structure'
     / 'infrastructure'
     / 'content_store_utils.py'
@@ -71,6 +71,7 @@ def test_ensure_api_already_up_skips_heal_and_start(monkeypatch):
     heal_calls = []
     popen_calls = []
 
+    monkeypatch.setattr(csu, '_release_layer1_port', lambda: None)
     monkeypatch.setattr(
         csu.ContentStore, 'is_ready', lambda *a, **k: True
     )
@@ -86,6 +87,69 @@ def test_ensure_api_already_up_skips_heal_and_start(monkeypatch):
     csu.ContentStore.ensure()
     assert heal_calls == []
     assert popen_calls == []
+
+
+def test_gateway_binds_layer1_matches_kubo_default(monkeypatch):
+    """The default Kubo gateway multiaddr is the Flexo Layer 1 host port."""
+    def _run(*_a, **_k):
+        completed = _FakeCompleted(0)
+        completed.stdout = '/ip4/127.0.0.1/tcp/8080\n'
+        return completed
+
+    monkeypatch.setattr(csu.subprocess, 'run', _run)
+    assert csu._gateway_binds_layer1() is True
+
+
+def test_gateway_binds_layer1_false_when_cleared(monkeypatch):
+    """An empty gateway does not occupy 127.0.0.1:8080."""
+    def _run(*_a, **_k):
+        completed = _FakeCompleted(0)
+        completed.stdout = '[]\n'
+        return completed
+
+    monkeypatch.setattr(csu.subprocess, 'run', _run)
+    assert csu._gateway_binds_layer1() is False
+
+
+def test_release_layer1_port_shuts_the_daemon_down(monkeypatch):
+    """A gateway on 8080 is cleared and the live daemon is shut down."""
+    calls = []
+    ready = {'up': True}
+
+    monkeypatch.setattr(csu, '_gateway_binds_layer1', lambda: True)
+    monkeypatch.setattr(csu, '_clear_gateway', lambda: calls.append('clear'))
+
+    def _shutdown():
+        calls.append('shutdown')
+        ready['up'] = False
+
+    monkeypatch.setattr(csu, '_shutdown_gateway_daemon', _shutdown)
+    monkeypatch.setattr(csu.ContentStore, 'is_ready', lambda *a, **k: ready['up'])
+    monkeypatch.setattr(csu, '_ipfs_daemon_pids', lambda: calls.append('pids') or [])
+    csu._release_layer1_port()
+    assert calls == ['clear', 'shutdown']
+
+
+def test_ensure_restarts_after_the_gateway_releases_8080(monkeypatch):
+    """ensure starts Kubo again after the gateway shutdown drops the API."""
+    started = []
+
+    monkeypatch.setattr(csu, '_release_layer1_port', lambda: None)
+    monkeypatch.setattr(csu.ContentStore, 'is_ready', lambda *a, **k: False)
+    monkeypatch.setattr(csu, '_heal_stale_repo_lock', lambda: None)
+    monkeypatch.setattr(csu, '_wait_for_ipfs_api', lambda **k: True)
+
+    class _Proc:
+        stderr = None
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(
+        csu.subprocess, 'Popen', lambda *a, **k: started.append(a) or _Proc()
+    )
+    csu.ContentStore.ensure()
+    assert started
 
 
 def test_heal_unlinks_stale_lock_when_no_daemon_process(monkeypatch, tmp_path):

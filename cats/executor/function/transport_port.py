@@ -2,7 +2,7 @@
 
 CFL 4A / INTEROP: Executor wires ports. ``as_transport_port`` is Node execution
 machinery — not part of the Order-addressed Function CID tree. Process owns
-the ``TransportPort`` Protocol (``data/input/function/process/transport_port.py``,
+the ``TransportPort`` Protocol (``data/inputs/iris/function/process/transport_port.py``,
 TYPE_CHECKING only); Structure owns ``TransportContext``. This module wraps any
 migrate/stage adapter so Process callables cannot call peering/assert APIs.
 

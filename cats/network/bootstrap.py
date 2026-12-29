@@ -4,13 +4,13 @@ import os
 import sys
 
 def _bootstrap_content_store_utils_path(cats_home):
-    """Repo-default content_store_utils.py (not Order-submitted Structure)."""
+    """Shared content_store_utils.py for every input, outside any one Structure."""
     if not cats_home:
         return None
     return os.path.join(
         cats_home,
         'data',
-        'input',
+        'inputs',
         'structure',
         'infrastructure',
         'content_store_utils.py',

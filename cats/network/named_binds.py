@@ -29,11 +29,11 @@ def is_stock_function_callable(obj) -> bool:
     if qualname not in STOCK_SLOT_QUALNAMES:
         return False
     if qualname in STOCK_PROCESS_SLOT_QUALNAMES:
-        return module == 'data.input.function.process' or module.startswith(
-            'data.input.function.process.'
+        return module == 'data.inputs.iris.function.process' or module.startswith(
+            'data.inputs.iris.function.process.'
         )
-    return module == 'data.input.function.infrafunction' or module.startswith(
-        'data.input.function.infrafunction.'
+    return module == 'data.inputs.iris.function.infrafunction' or module.startswith(
+        'data.inputs.iris.function.infrafunction.'
     )
 
 

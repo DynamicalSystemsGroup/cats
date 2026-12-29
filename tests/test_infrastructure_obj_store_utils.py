@@ -11,7 +11,8 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 OBJ_STORE_UTILS = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'infrastructure'
     / 'obj_store_utils.py'
@@ -19,7 +20,8 @@ OBJ_STORE_UTILS = (
 INFRA_MAIN_TF = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'infrastructure'
     / 'main.tf'
@@ -27,7 +29,8 @@ INFRA_MAIN_TF = (
 SCRATCH_COMPOSE = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'infrastructure'
     / 'minio_scratch_compose.yaml'
@@ -35,7 +38,8 @@ SCRATCH_COMPOSE = (
 DURABLE_COMPOSE = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'infrastructure'
     / 'minio_durable_compose.yaml'
@@ -361,7 +365,7 @@ def test_scratch_destroy_does_not_wipe_durable_volume():
 
 def test_load_obj_store_utils_from_structure_home():
     """load_obj_store_utils resolves ObjectStore from the Structure home tree."""
-    structure_home = str(REPO_ROOT / 'data' / 'input' / 'structure')
+    structure_home = str(REPO_ROOT / 'data' / 'inputs' / 'iris' / 'structure')
     mod = obj_store_utils.load_obj_store_utils(structure_home)
     assert hasattr(mod, 'ObjectStore')
     assert hasattr(mod, 'gc_er_prefixes')
