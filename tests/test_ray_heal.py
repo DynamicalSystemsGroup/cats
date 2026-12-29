@@ -94,6 +94,41 @@ def test_heal_skips_roll_when_head_already_4g(monkeypatch):
     assert out['memory'] == '4G'
 
 
+def test_heal_waits_without_roll_when_4g_head_not_ready(monkeypatch):
+    gets = {'n': 0}
+
+    def fake_kubectl(context, args, stdin=None):
+        if args[:2] == ['get', 'raycluster'] and '-o' in args:
+            return SimpleNamespace(
+                returncode=0, stdout='raycluster-kuberay\n', stderr=''
+            )
+        if args[:2] == ['get', 'pods']:
+            gets['n'] += 1
+            return SimpleNamespace(
+                returncode=0,
+                stdout=json.dumps({'items': [_pod('live', '4G', ready=gets['n'] >= 2)]}),
+                stderr='',
+            )
+        raise AssertionError(args)
+
+    monkeypatch.setattr(
+        'cats.executor.structure.ray_heal.shutil.which',
+        lambda name: '/usr/bin/kubectl',
+    )
+    monkeypatch.setattr(
+        'cats.executor.structure.ray_heal._kubectl',
+        fake_kubectl,
+    )
+    monkeypatch.setattr('cats.executor.structure.ray_heal.time.sleep', lambda s: None)
+    out = heal_live_ray_head(kube_context='kind-spacecraft', job_endpoint=None)
+    assert out == {
+        'patched': False,
+        'rolled': False,
+        'cluster': 'raycluster-kuberay',
+        'memory': '4G',
+    }
+
+
 def test_heal_applies_and_rolls_3g_head(monkeypatch):
     calls = []
     pods = [_pod('old', '3G')]
