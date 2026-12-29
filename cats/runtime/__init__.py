@@ -34,11 +34,16 @@ class Runtime:
         self.DATA_HOME = self.contentMesh.DATA_HOME = self.CATS_HOME + '/data'
         self.JOB_HOME = self.contentMesh.JOB_HOME = self.DATA_HOME + '/jobs'
         self.CACHE_HOME = self.contentMesh.CACHE_HOME = self.DATA_HOME + "/cache"
-        self.INPUT_HOME = self.contentMesh.INPUT_HOME = self.DATA_HOME + '/input'
+        self.INPUTS_HOME = self.contentMesh.INPUTS_HOME = self.DATA_HOME + '/inputs'
+        self.INPUT_HOME = self.contentMesh.INPUT_HOME = self.INPUTS_HOME
         self.OUTPUT_HOME = self.contentMesh.OUTPUT_HOME = self.DATA_HOME + '/output'
         self.OUTPUT_DATA_HOME = self.contentMesh.OUTPUT_DATA_HOME = self.OUTPUT_HOME + '/data'
-        self.INPUT_STRUCTURE_HOME = self.contentMesh.INPUT_STRUCTURE_HOME = self.INPUT_HOME + '/structure'
-        self.INPUT_DATA_HOME = self.contentMesh.INPUT_DATA_HOME = self.INPUT_HOME + '/data'
+        self.INPUT_STRUCTURE_HOME = self.contentMesh.INPUT_STRUCTURE_HOME = (
+            self.INPUTS_HOME + '/iris/structure'
+        )
+        self.INPUT_DATA_HOME = self.contentMesh.INPUT_DATA_HOME = (
+            self.INPUTS_HOME + '/iris/data'
+        )
         self.INTEGRATION_INPUT_CACHE = self.contentMesh.INTEGRATION_INPUT_CACHE = \
             f"{self.CACHE_HOME}/integration"
         self.INTEGRATION_INPUT_DATA_CACHE = self.contentMesh.INTEGRATION_INPUT_DATA_CACHE = \
@@ -64,7 +69,7 @@ class Runtime:
         Path(self.DATA_HOME).mkdir(parents=True, exist_ok=True)
         Path(self.JOB_HOME).mkdir(parents=True, exist_ok=True)
         Path(self.CACHE_HOME).mkdir(parents=True, exist_ok=True)
-        Path(self.INPUT_HOME).mkdir(parents=True, exist_ok=True)
+        Path(self.INPUTS_HOME).mkdir(parents=True, exist_ok=True)
         Path(self.OUTPUT_HOME).mkdir(parents=True, exist_ok=True)
         Path(self.INTEGRATION_INPUT_CACHE).mkdir(parents=True, exist_ok=True)
         Path(self.INTEGRATION_INPUT_DATA_CACHE).mkdir(parents=True, exist_ok=True)
@@ -178,9 +183,12 @@ class Runtime:
                 order_obj = json.loads(self.contentMesh.cat(order_id))
                 from cats.network.cas import LocatorIndex
                 from cats.network.ldp import OrderLdpStore, order_ldp_uri
+                from cats.network.order import published_mbom
 
-                OrderLdpStore(self.CATS_HOME).put(order_id, order_obj)
                 order_uri = order_ldp_uri(order_id)
+                OrderLdpStore(self.CATS_HOME).put(
+                    order_id, published_mbom(order_obj, order_uri)
+                )
                 LocatorIndex(self.CATS_HOME).put(
                     order_id, uri=order_uri, media_type='application/json'
                 )

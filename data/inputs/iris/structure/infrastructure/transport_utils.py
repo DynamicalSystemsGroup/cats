@@ -51,8 +51,8 @@ def _resolve_cats_home(structure_home: str) -> str:
     env = os.environ.get('CATS_HOME')
     if env:
         return os.path.abspath(env)
-    # INPUT_STRUCTURE_HOME = {CATS_HOME}/data/input/structure
-    return os.path.abspath(os.path.join(structure_home, '..', '..', '..'))
+    # data/inputs/<name>/structure is four levels under the repo.
+    return os.path.abspath(os.path.join(structure_home, '..', '..', '..', '..'))
 
 
 def _legacy_cid_unsupported(content_id: str) -> RuntimeError:

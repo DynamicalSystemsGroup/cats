@@ -27,7 +27,7 @@ try:
         write_shard_tree,
     )
 except ImportError:  # repo import when not in job working_dir
-    from data.input.structure.plant.partition_layout import (
+    from data.inputs.iris.structure.plant.partition_layout import (
         collect_input_files,
         list_part_cars,
         list_part_shards,

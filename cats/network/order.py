@@ -20,10 +20,39 @@ from cats.network.cas import (
 from cats.network.ldp import BomLdpStore, fetch_bom_envelope
 from cats.network.node_http import _node_init_endpoint
 from cats.network.packaging import (
+    order_structure_filepath,
     resolve_function_package_dirs,
     stage_function_package,
 )
 from cats.network.registry import AmbiguousBomError, BomRegistry, RegistryError
+
+
+MBOM_CONTEXT = {
+    'prov': 'http://www.w3.org/ns/prov#',
+    'function_uri': {'@id': 'prov:used', '@type': '@id'},
+    'structure_uri': {'@id': 'prov:used', '@type': '@id'},
+    'invoice_uri': {'@id': 'prov:used', '@type': '@id'},
+}
+
+
+def stamp_mbom(order: dict) -> dict:
+    """Mark an Order as a ``prov:Plan``. The hashed body has no ``@id``."""
+    order.pop('@id', None)
+    order['@context'] = {
+        'prov': MBOM_CONTEXT['prov'],
+        'function_uri': dict(MBOM_CONTEXT['function_uri']),
+        'structure_uri': dict(MBOM_CONTEXT['structure_uri']),
+        'invoice_uri': dict(MBOM_CONTEXT['invoice_uri']),
+    }
+    order['@type'] = 'prov:Plan'
+    return order
+
+
+def published_mbom(order: dict, order_uri: str) -> dict:
+    """LDP copy of a stamped Order. ``@id`` is the Order locator."""
+    published = deepcopy(order)
+    published['@id'] = order_uri
+    return published
 
 
 class OrderOps:
@@ -31,6 +60,21 @@ class OrderOps:
 
     def _cats_home(self):
         return getattr(self, 'CATS_HOME', None)
+
+    def _inputs_home(self):
+        home = getattr(self, 'INPUTS_HOME', None)
+        if home:
+            return home
+        cats_home = self._cats_home()
+        if not cats_home:
+            return None
+        return os.path.join(cats_home, 'data', 'inputs')
+
+    def _order_structure_filepath(self, structure_filepath):
+        inputs_home = self._inputs_home()
+        if not inputs_home:
+            return os.path.basename(structure_filepath.rstrip('/'))
+        return order_structure_filepath(structure_filepath, inputs_home)
 
     def _stem_id(self, obj, stem):
         """Equality id from ``*_uri`` or legacy ``*_cid``."""
@@ -379,6 +423,7 @@ class OrderOps:
             structure_id=structure_id,
             data_id=data_id,
         )
+        stamp_mbom(order)
         order_id = self.put_json(order)
 
         cats_home = self._cats_home()
@@ -386,10 +431,10 @@ class OrderOps:
         inv_uri = None
         if cats_home:
             InvoiceLdpStore(cats_home).put(invoice_id, invoice)
-            OrderLdpStore(cats_home).put(order_id, order)
+            order_uri = order_ldp_uri(order_id)
+            OrderLdpStore(cats_home).put(order_id, published_mbom(order, order_uri))
             loc = LocatorIndex(cats_home)
             inv_uri = invoice_ldp_uri(invoice_id)
-            order_uri = order_ldp_uri(order_id)
             loc.put(invoice_id, uri=inv_uri, media_type='application/json')
             loc.put(order_id, uri=order_uri, media_type='application/json')
 
@@ -511,7 +556,7 @@ class OrderOps:
         if structure_filepath_name is not None:
             structure_name = structure_filepath_name
         elif structure_filepath is not None:
-            structure_name = os.path.basename(structure_filepath.rstrip('/'))
+            structure_name = self._order_structure_filepath(structure_filepath)
         else:
             structure_name = order['structure_filepath']
 
@@ -630,7 +675,7 @@ class OrderOps:
             if structure_filepath_name is not None:
                 structure_name = structure_filepath_name
             elif structure_filepath is not None:
-                structure_name = os.path.basename(structure_filepath.rstrip('/'))
+                structure_name = self._order_structure_filepath(structure_filepath)
             else:
                 structure_name = order['structure_filepath']
 
@@ -655,6 +700,7 @@ class OrderOps:
             data_dirpath,
             structure_filepath,
             endpoint=None,
+            num_partitions=1,
     ):
         from cats.network.ldp import (
             InvoiceLdpStore,
@@ -663,10 +709,18 @@ class OrderOps:
             order_ldp_uri,
         )
 
+        if (
+            isinstance(num_partitions, bool)
+            or not isinstance(num_partitions, int)
+            or num_partitions < 1
+        ):
+            raise ValueError(
+                f'num_partitions must be an int >= 1, got {num_partitions!r}'
+            )
         if endpoint is None:
             endpoint = _node_init_endpoint()
         self.ensure_bootstrap_content_store()
-        structure_name = os.path.basename(structure_filepath.rstrip('/'))
+        structure_name = self._order_structure_filepath(structure_filepath)
         pairing = self.structure_pairing(structure_filepath)
         # Ensure uri-only Structure pairing (convert any legacy *_cid keys).
         for stem in ('root', 'plant', 'infrastructure'):
@@ -719,6 +773,7 @@ class OrderOps:
             'integration_cache_subproc',
             self.bind_subproc(integration_cache_subproc, process_source_id),
         )
+        process['num_partitions'] = num_partitions
         # InfraFunction [Actuator]: dispatches the hotF (integrated_subproc)
         # onto the Plant (see Processor.Integration() in
         # cats/executor/function/__init__.py). Transport callables are not
@@ -757,6 +812,7 @@ class OrderOps:
             structure_id=structure_id,
             data_id=data_id,
         )
+        stamp_mbom(order)
         order_id = self.put_json(order)
         # Phase 2b: publish Order/Invoice LDP URIs (address of record).
         cats_home = self._cats_home()
@@ -764,10 +820,10 @@ class OrderOps:
         inv_uri = None
         if cats_home:
             InvoiceLdpStore(cats_home).put(invoice_id, invoice)
-            OrderLdpStore(cats_home).put(order_id, order)
+            order_uri = order_ldp_uri(order_id)
+            OrderLdpStore(cats_home).put(order_id, published_mbom(order, order_uri))
             loc = LocatorIndex(cats_home)
             inv_uri = invoice_ldp_uri(invoice_id)
-            order_uri = order_ldp_uri(order_id)
             loc.put(
                 invoice_id,
                 uri=inv_uri,

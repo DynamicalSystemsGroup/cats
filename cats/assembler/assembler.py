@@ -10,6 +10,8 @@ Not Structure's Plant [SaaS] (compute generation) — see docs/architecture/PLAN
 """
 from __future__ import annotations
 
+import os
+
 from cats.executor import Executor, Function, Structure
 from cats.network.cas import ref_id
 
@@ -58,6 +60,14 @@ class Assembler:
     def assemble(self) -> None:
         """Compose Function + construct Structure; instantiate Executor."""
         order = self.order_request['order']
+        rel = order.get('structure_filepath')
+        inputs_home = getattr(self.runtime, 'INPUTS_HOME', None)
+        if inputs_home and rel:
+            home = os.path.join(inputs_home, rel)
+            self.runtime.INPUT_STRUCTURE_HOME = home
+            mesh = getattr(self.runtime, 'contentMesh', None)
+            if mesh is not None:
+                mesh.INPUT_STRUCTURE_HOME = home
         cats_home = getattr(self.runtime, 'CATS_HOME', None)
         structure_id = ref_id(order, 'structure', cats_home=cats_home)
         function_id = ref_id(order, 'function', cats_home=cats_home)

@@ -1,6 +1,6 @@
 """Process [Composed Function] public surface — named imports only (never ``import *``)."""
 
-from data.input.function.process.callables import (
+from data.inputs.iris.function.process.callables import (
     egress,
     function_0,
     function_1,

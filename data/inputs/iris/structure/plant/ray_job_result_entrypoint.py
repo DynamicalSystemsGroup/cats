@@ -13,7 +13,6 @@ Wires Plant ``RayComputePort`` into Process ``integrated_subproc`` so
 Function stays Plant-agnostic (no ``import ray`` in Process).
 """
 import json
-import os
 
 import ray.cloudpickle as cloudpickle
 from pyarrow.fs import S3FileSystem
@@ -41,8 +40,11 @@ object_store_output_key = '{}/{}/result'.format(
 # participate in producing the Dataset that ComputePort returns.
 compute = RayComputePort()
 try:
-    num_partitions = int(os.environ.get('CATS_IO_PARTITIONS', '1') or '1')
-except ValueError:
+    with open('num_partitions.json', encoding='utf-8') as count_file:
+        num_partitions = int(json.load(count_file).get('num_partitions', 1))
+except (OSError, ValueError, TypeError, AttributeError):
+    num_partitions = 1
+if num_partitions < 1:
     num_partitions = 1
 try:
     ds_out = subproc('input', compute, num_partitions=num_partitions)

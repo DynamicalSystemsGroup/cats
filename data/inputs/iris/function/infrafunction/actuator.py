@@ -13,6 +13,7 @@ dispatched here.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -20,9 +21,11 @@ import tempfile
 
 import cloudpickle
 
-def _write_infrafunction_job_dir(job_dir, input, integrated_subproc, object_store, handle):
+def _write_infrafunction_job_dir(
+    job_dir, input, integrated_subproc, object_store, handle, num_partitions=1,
+):
     # Named "input", not "data", so it can't collide with the "data"
-    # top-level package (e.g. data.input.function.process.callables) some
+    # top-level package (e.g. data.inputs.iris.function.process.callables) some
     # subprocs live in.
     shutil.copytree(input, os.path.join(job_dir, 'input'), dirs_exist_ok=True)
 
@@ -39,6 +42,8 @@ def _write_infrafunction_job_dir(job_dir, input, integrated_subproc, object_stor
         if subproc_module is not None:
             cloudpickle.unregister_pickle_by_value(subproc_module)
 
+    with open(os.path.join(job_dir, 'num_partitions.json'), 'w', encoding='utf-8') as count_file:
+        json.dump({'num_partitions': int(num_partitions)}, count_file)
     object_store.write_job_scratch(job_dir, handle)
 
 
@@ -55,7 +60,7 @@ def _resolve_plant_port(plant):
 
 
 def infrafunction_subproc(
-    integrated_subproc, input, output, object_store, plant,
+    integrated_subproc, input, output, object_store, plant, num_partitions=1,
 ):
     """Dispatch hotF onto Plant; object_store supplies shared S3 scratch endpoints.
 
@@ -75,6 +80,7 @@ def infrafunction_subproc(
     try:
         _write_infrafunction_job_dir(
             job_dir, input, integrated_subproc, object_store, handle,
+            num_partitions=num_partitions,
         )
         job_id = plant_port.submit_job(
             entrypoint='python entrypoint.py',

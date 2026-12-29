@@ -108,11 +108,29 @@ def materialize_structure_root_files(fetched_root_dir, structure_home):
 # infrafunction_source_cid (sibling of structure/ under input/).
 FUNCTION_PACKAGE_NAMES = ('process', 'infrafunction')
 
+def order_structure_filepath(structure_filepath, inputs_home):
+    """Order ``structure_filepath`` relative to ``data/inputs``.
+
+    ``…/data/inputs/iris/structure`` is stored as ``iris/structure``. A path
+    outside that home keeps its directory name, which tests materialize
+    under the inputs root they pass in.
+    """
+    structure_filepath = os.path.abspath(structure_filepath.rstrip('/'))
+    inputs_home = os.path.abspath(inputs_home)
+    try:
+        inside = os.path.commonpath([structure_filepath, inputs_home]) == inputs_home
+    except ValueError:
+        inside = False
+    if inside and structure_filepath != inputs_home:
+        return os.path.relpath(structure_filepath, inputs_home).replace(os.sep, '/')
+    return os.path.basename(structure_filepath)
+
+
 def resolve_function_package_dirs(structure_filepath):
     """Return ``{process, infrafunction}`` paths beside Structure under ``function/``.
 
-    ``structure_filepath`` is ``…/input/structure`` → packages live at
-    ``…/input/function/{process,infrafunction}``.
+    ``structure_filepath`` is ``…/inputs/<name>/structure`` → packages live at
+    ``…/inputs/<name>/function/{process,infrafunction}``.
     """
     structure_filepath = structure_filepath.rstrip('/')
     function_home = os.path.join(os.path.dirname(structure_filepath), 'function')

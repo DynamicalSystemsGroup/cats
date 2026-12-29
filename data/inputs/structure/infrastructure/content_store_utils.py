@@ -1,9 +1,9 @@
 """InfraStructure [IaaS] optional host Kubo helpers (operator tooling).
 
-Ships inside `infrastructure/` (directory model). Owns optional host Kubo
-readiness: HTTP API probe, stale repo.lock heal, and idempotent `ipfs daemon`
-start. Live Orders use Node CAS (§6s); this module is **not** required for
-Structure apply or Process transport.
+Shared by every input at ``data/inputs/structure/infrastructure/``. Owns
+optional host Kubo readiness: HTTP API probe, stale repo.lock heal, and
+idempotent ``ipfs daemon`` start. Live Orders use Node CAS; this module is
+not required for Structure apply or Process transport.
 
 ContentMesh does not call ensure (readiness soft-warn only). Operator CLI /
 ``node ensure`` call ``ContentStore.ensure()``. The CAT Node process must not
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 import time
@@ -116,6 +117,74 @@ def _terminate_pids(pids, wait_seconds=2.0):
             pass
 
 
+def _gateway_binds_layer1() -> bool:
+    """True when Kubo is configured to listen on Flexo Layer 1's host port."""
+    try:
+        result = subprocess.run(
+            ['ipfs', 'config', 'Addresses.Gateway'],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if result.returncode != 0:
+        return False
+    return re.search(r'/tcp/8080\b', result.stdout) is not None
+
+
+def _clear_gateway() -> None:
+    subprocess.run(
+        ['ipfs', 'config', '--json', 'Addresses.Gateway', '[]'],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+
+
+def _shutdown_gateway_daemon() -> None:
+    try:
+        subprocess.run(
+            ['ipfs', 'shutdown'],
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        pass
+    deadline = time.time() + 15
+    while time.time() < deadline and ContentStore.is_ready():
+        time.sleep(0.25)
+
+
+def _release_layer1_port() -> None:
+    """Drop Kubo's default gateway so Flexo Layer 1 can bind 127.0.0.1:8080.
+
+    The content store uses the HTTP API on 5001. A running daemon keeps the
+    old listen socket until it exits, so clear the gateway and shut it down.
+    ``ensure`` starts it again.
+    """
+    if not _gateway_binds_layer1():
+        return
+    print(
+        'Clearing the Kubo gateway on 127.0.0.1:8080 so Flexo Layer 1 can bind it.',
+        flush=True,
+    )
+    _clear_gateway()
+    if ContentStore.is_ready():
+        _shutdown_gateway_daemon()
+    if ContentStore.is_ready():
+        pids = _ipfs_daemon_pids()
+        if pids:
+            print(
+                f'Stopping Kubo daemon {sorted(pids)} to release 127.0.0.1:8080.',
+                flush=True,
+            )
+            _terminate_pids(sorted(pids))
+            time.sleep(0.5)
+
+
 def _wait_for_ipfs_api(timeout=30.0, poll_interval=0.25):
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -189,6 +258,7 @@ class ContentStore:
         Does not claim Node process ownership — content store outlives the
         CAT Node and Structure T&D teardown.
         """
+        _release_layer1_port()
         if ContentStore.is_ready():
             return
         _heal_stale_repo_lock()

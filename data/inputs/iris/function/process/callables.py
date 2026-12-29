@@ -21,9 +21,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Dict
 
 if TYPE_CHECKING:
-    from data.input.function.process.compute_port import ComputePort
-    from data.input.function.process.io_port import IoPort
-    from data.input.function.process.transport_port import TransportPort
+    from data.inputs.iris.function.process.compute_port import ComputePort
+    from data.inputs.iris.function.process.io_port import IoPort
+    from data.inputs.iris.function.process.transport_port import TransportPort
 
 
 def ingress(

@@ -84,7 +84,6 @@ endef
 	content-store-init content-store-ensure content-store-shutdown \
 	execute-order diagrams
 
-CONTENT_STORE_UTILS := data/input/structure/infrastructure/content_store_utils.py
 
 help:
 	@echo "CATs dependency installer for macOS & Linux (see docs/guide/DEPS.md for details)"
@@ -111,7 +110,7 @@ help:
 	@echo "  make node-up               Convenience: content-store-ensure then node-start"
 	@echo "  make node-down             Convenience: node-stop then content-store-shutdown"
 	@echo "  make content-store-init    One-time content-store repo create if missing"
-	@echo "  make content-store-ensure  Heal/start host content-store service"
+	@echo "  make content-store-ensure  Heal/start the shared host content-store"
 	@echo "  make content-store-shutdown  Stop host content-store service (not Flask)"
 	@echo "  make node-start            Assert bootstrap ContentStore ready, then bind Flask"
 	@echo "  make node-stop             Stop Flask Node only (never host content-store)"
@@ -370,7 +369,7 @@ content-store-init:
 	fi
 
 content-store-ensure:
-	uv run python $(CONTENT_STORE_UTILS) ensure
+	uv run python data/inputs/structure/infrastructure/content_store_utils.py ensure
 
 # Stop host content-store service only (never Flask / cats.node).
 # Leading '-' keeps node-down usable when the service is already down.

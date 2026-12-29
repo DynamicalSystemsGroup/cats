@@ -61,6 +61,36 @@ _FLAT_STEM_ORDER = (
 )
 
 
+def _reload_file_module(module):
+    """Re-exec a file-backed module so a live peer does not keep the first import."""
+    path = getattr(module, '__file__', None)
+    if not isinstance(path, str) or not os.path.isfile(path):
+        return module
+    return importlib.reload(module)
+
+
+def _rebind(obj):
+    """Return ``obj`` from its module after that module is re-read from disk."""
+    module_name = getattr(obj, '__module__', None)
+    qualname = getattr(obj, '__qualname__', None)
+    if not isinstance(module_name, str) or not isinstance(qualname, str):
+        return obj
+    if module_name.startswith('builtins'):
+        return obj
+    try:
+        module = importlib.import_module(module_name)
+    except ImportError:
+        return obj
+    module = _reload_file_module(module)
+    target = module
+    try:
+        for part in qualname.split('.'):
+            target = getattr(target, part)
+    except AttributeError:
+        return obj
+    return target
+
+
 class ContentMesh(OrderOps):
     def __init__(self, ipfsClient, CATS_HOME=None, addressStore=None):
         self.CATS_HOME = None
@@ -180,7 +210,10 @@ class ContentMesh(OrderOps):
                 'order_request requires content_id, order_uri, or legacy order_cid'
             )
 
-        print("Order:")
+        print("Manufacturing Execution System (MES):")
+        print(" -    Class: Order")
+        print(" -   Format: mBOM (Manifacturing BOM)")
+        print(" - Ontology: prov:Plan")
         # Fetch by equality id (CAS / legacy CID); order_uri is for HTTP intake only.
         order = json.loads(self.cat(order_id))
         print()
@@ -234,6 +267,28 @@ class ContentMesh(OrderOps):
         )
         output_bom = response.json()
         output_bom['POST'] = curl_cmd
+        bom = output_bom.get('bom') if isinstance(output_bom, dict) else None
+        invoice_uri = bom.get('invoice_uri') if isinstance(bom, dict) else None
+        if isinstance(invoice_uri, str):
+            invoice_id = content_id_from_uri(
+                invoice_uri, cats_home=self.CATS_HOME
+            )
+            if invoice_id:
+                raw = self.cat(invoice_id)
+                text = (
+                    raw.decode('utf-8')
+                    if isinstance(raw, (bytes, bytearray))
+                    else raw
+                )
+                invoice = json.loads(text)
+                print()
+                print("Enterprise Resource Planning (ERP):")
+                print(" -    Class: Invoice")
+                print(" -   Format: aBOM (as-built BOM)")
+                print(" - Ontology: prov:Entity")
+                print()
+                pprint(invoice)
+                print()
         return output_bom
     def put_bytes(self, data: bytes, *, media_type: str | None = None) -> str:
         """CAS-only put; return ``ni:`` and register Node locator."""
@@ -527,7 +582,7 @@ class ContentMesh(OrderOps):
         raw = self.catObj(slot_id)
         spec = parse_named_bind_leaf(raw)
         if spec is None:
-            return pickle.loads(raw)
+            return _rebind(pickle.loads(raw))
         leaf_id = named_bind_source_id(spec)
         expected_id = equality_id(expected_source_id)
         if leaf_id != expected_id:
@@ -544,6 +599,7 @@ class ContentMesh(OrderOps):
             raise RuntimeError(
                 f'named bind failed to import module {spec["module"]!r}: {exc}'
             ) from exc
+        module = _reload_file_module(module)
         try:
             target = module
             for part in spec['qualname'].split('.'):
@@ -602,8 +658,11 @@ class ContentMesh(OrderOps):
         )
         if not order_locator:
             raise RuntimeError('Invoice missing order_uri / order_cid')
-        self.get(content_id=order_locator, output=INPUT_HOME, filepath='order.json')
-        enhanced_bom['order'] = json.loads(open(f'{INPUT_HOME}/order.json', 'r').read())
+        with tempfile.TemporaryDirectory(prefix='cats-order-') as tmp:
+            self.get(content_id=order_locator, output=tmp, filepath='order.json')
+            enhanced_bom['order'] = json.loads(
+                open(os.path.join(tmp, 'order.json'), 'r').read()
+            )
 
         # Structure pairing nests root / plant / infrastructure (uri or legacy
         # cid) — see create_order_request(). Materialize all three so Structure
@@ -615,6 +674,12 @@ class ContentMesh(OrderOps):
             raise RuntimeError('Order missing structure_uri / structure_cid')
         structure = json.loads(self.cat(structure_locator))
         structure_filepath = enhanced_bom['order']['structure_filepath']
+        rel = structure_filepath.replace('\\', '/').strip('/')
+        parent = os.path.dirname(rel)
+        input_root = os.path.join(INPUT_HOME, parent) if parent else INPUT_HOME
+        os.makedirs(input_root, exist_ok=True)
+        with open(os.path.join(input_root, 'order.json'), 'w', encoding='utf-8') as handle:
+            json.dump(enhanced_bom['order'], handle)
         root_id = ref_id(structure, 'root', cats_home=self.CATS_HOME)
         plant_id = ref_id(structure, 'plant', cats_home=self.CATS_HOME)
         infrastructure_id = ref_id(
@@ -676,11 +741,11 @@ class ContentMesh(OrderOps):
             ref_uri(function, 'infrafunction_source') or infrafunction_source_id
         )
         self.get(
-            content_id=process_source_locator, output=INPUT_HOME,
+            content_id=process_source_locator, output=input_root,
             filepath=os.path.join('function', 'process'),
         )
         self.get(
-            content_id=infrafunction_source_locator, output=INPUT_HOME,
+            content_id=infrafunction_source_locator, output=input_root,
             filepath=os.path.join('function', 'infrafunction'),
         )
         return deepcopy(enhanced_bom), bom

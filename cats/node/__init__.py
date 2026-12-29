@@ -23,7 +23,7 @@ os.environ.setdefault('RAY_ENABLE_UV_RUN_RUNTIME_ENV', '0')
 # `data/` (Process / InfraFunction packages) lives at the repo root, sibling
 # to `cats/`, and isn't part of the installed `cats` package — so it's only
 # importable once the repo root is on sys.path. InfraFunction unpickles those
-# callables by `data.input.function.*` module paths, which requires
+# callables by `data.inputs.iris.function.*` module paths, which requires
 # `import data` to succeed in this process.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if _REPO_ROOT not in sys.path:
