@@ -13,8 +13,8 @@ from cats.network import (
     parse_named_bind_leaf,
 )
 from cats.network.cas import is_ni_or_digest
-from data.input.function.infrafunction import infrafunction_subproc
-from data.input.function.process import (
+from data.inputs.iris.function.infrafunction import infrafunction_subproc
+from data.inputs.iris.function.process import (
     egress,
     ingress,
     integration_cache,
@@ -46,7 +46,7 @@ def test_is_stock_function_callable_allowlist():
 
 def test_parse_named_bind_leaf():
     """parse_named_bind_leaf accepts named-bind JSON and rejects pickle/partials."""
-    payload = named_bind_payload('QmSrc', 'data.input.function.process.callables', 'process_0')
+    payload = named_bind_payload('QmSrc', 'data.inputs.iris.function.process.callables', 'process_0')
     raw = json.dumps(payload).encode('utf-8')
     assert parse_named_bind_leaf(raw) == payload
     assert parse_named_bind_leaf(pickle.dumps(process_0)) is None
@@ -87,20 +87,43 @@ def test_resolve_subproc_named_and_pickle(tmp_path, monkeypatch):
         process_0.__module__,
         process_0.__qualname__,
     )
+    pickled = pickle.dumps(process_1)
     monkeypatch.setattr(
         client,
         'catObj',
         lambda cid: {
             'QmNamed': json.dumps(named).encode('utf-8'),
-            'QmPickle': pickle.dumps(process_1),
+            'QmPickle': pickled,
         }[cid],
     )
 
     resolved = client.resolve_subproc('QmNamed', expected_source_id='QmProcSrc')
-    assert resolved is process_0
+    assert resolved.__module__ == process_0.__module__
+    assert resolved.__name__ == process_0.__name__
 
     resolved_pickle = client.resolve_subproc('QmPickle', expected_source_id='QmProcSrc')
+    assert resolved_pickle.__module__ == process_1.__module__
     assert resolved_pickle.__name__ == 'process_1'
+
+
+def test_resolve_subproc_rebinds_stale_module_global(tmp_path, monkeypatch):
+    """A live peer re-reads a pickle reference so an edited global is the one shipped."""
+    module_path = tmp_path / 'stale_bind.py'
+    module_path.write_text("VALUE = 'disk'\n\ndef leaf():\n    return VALUE\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    import importlib
+
+    mod = importlib.import_module('stale_bind')
+    mod.VALUE = 'memory'
+    raw = pickle.dumps(mod.leaf)
+    fake = MagicMock()
+    client = ContentMesh(ipfsClient=fake, CATS_HOME=str(tmp_path))
+    monkeypatch.setattr(client, 'ensure_bootstrap_content_store', lambda: None)
+    monkeypatch.setattr(client, 'catObj', lambda cid: raw)
+
+    resolved = client.resolve_subproc('QmPickle', expected_source_id='QmProcSrc')
+
+    assert resolved() == 'disk'
 
 
 def test_resolve_subproc_source_mismatch(tmp_path, monkeypatch):

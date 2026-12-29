@@ -10,8 +10,8 @@ from cats.network import (
     resolve_function_package_dirs,
     stage_function_package,
 )
-from data.input.function.infrafunction import infrafunction_subproc
-from data.input.function.process import (
+from data.inputs.iris.function.infrafunction import infrafunction_subproc
+from data.inputs.iris.function.process import (
     egress,
     ingress,
     integration_cache,
@@ -129,6 +129,50 @@ def test_create_order_request_emits_source_cids(monkeypatch, tmp_path):
     assert 'infrafunction_uri' in function_payload
     assert 'process_cid' not in function_payload
     assert 'infrafunction_cid' not in function_payload
+
+
+def test_create_order_request_records_inputs_relative_path(monkeypatch, tmp_path):
+    """Orders store iris/structure and spacecraft/structure, not a shared basename."""
+    fake = MagicMock()
+
+    def _put_dir(path, **_kwargs):
+        return f'Qm{Path(path).name}', Path(path).name
+
+    client = ContentMesh(ipfsClient=fake, CATS_HOME=str(tmp_path))
+    monkeypatch.setattr(client, 'ensure_bootstrap_content_store', lambda: None)
+    monkeypatch.setattr(client, 'put_dir', _put_dir)
+    put_objs = _spy_put_json(client, monkeypatch)
+
+    for name in ('iris', 'spacecraft'):
+        root = tmp_path / 'data' / 'inputs' / name
+        structure = root / 'structure'
+        (structure / 'plant').mkdir(parents=True)
+        (structure / 'infrastructure').mkdir()
+        (structure / 'main.tf').write_text('module "plant" { source = "./plant" }\n')
+        (structure / 'outputs.tf').write_text('output "x" { value = 1 }\n')
+        (structure / '.terraform.lock.hcl').write_text('# lock\n')
+        (structure / 'plant' / 'x.tf').write_text('x')
+        (structure / 'infrastructure' / 'y.tf').write_text('y')
+        _write_function_fixture(root)
+        data = root / 'data'
+        data.mkdir()
+        (data / 'f.csv').write_text('a\n')
+        client.create_order_request(
+            ingress_subproc=ingress,
+            integrated_subproc=process_0,
+            egress_subproc=egress,
+            integration_cache_subproc=integration_cache,
+            infrafunction_subproc=infrafunction_subproc,
+            data_dirpath=str(data),
+            structure_filepath=str(structure),
+        )
+
+    stored = [
+        obj['structure_filepath']
+        for obj in put_objs
+        if isinstance(obj, dict) and 'structure_filepath' in obj
+    ]
+    assert stored == ['iris/structure', 'spacecraft/structure']
 
 def test_get_enhanced_bom_requires_function_source_cids(monkeypatch, tmp_path):
     """getEnhancedBom fails when function_cid lacks source CIDs."""

@@ -88,8 +88,8 @@ def test_fetch_ipfs_object_uses_cas_bytes(tmp_path, monkeypatch):
 
 def test_create_order_request_default_endpoint_is_init(monkeypatch, tmp_path):
     """create_order_request defaults endpoint to /cat/node/init."""
-    from data.input.function.infrafunction import infrafunction_subproc
-    from data.input.function.process import (
+    from data.inputs.iris.function.infrafunction import infrafunction_subproc
+    from data.inputs.iris.function.process import (
         egress,
         ingress,
         integration_cache,
@@ -219,6 +219,66 @@ def test_cat_submit_uses_requests(monkeypatch, tmp_path, capsys):
     assert 'POST http://127.0.0.1:5000/cat/node/init' in captured
     assert 'done in' in captured
     assert '200' in captured
+
+
+def test_cat_submit_prints_the_stored_invoice(monkeypatch, tmp_path, capsys):
+    """catSubmit prints the Invoice CAS body. It does not format that body."""
+    from cats.network.cas.digest import from_ni
+    from cats.network.ldp.resource_store import stamp_abom
+
+    store = CasHttpStore(str(tmp_path))
+    order_id = store.put(
+        json.dumps(
+            {'endpoint': 'http://127.0.0.1:5000/cat/node/init'}
+        ).encode('utf-8')
+    )
+    invoice = {
+        'data_stages_uri': 'http://127.0.0.1:5000/ldp/cas/stages',
+        'data_uri': 'http://127.0.0.1:5000/ldp/cas/data',
+        'order_uri': 'http://127.0.0.1:5000/ldp/cas/order',
+        'seed_uri': 'http://127.0.0.1:5000/ldp/cas/seed',
+        'structure_as_executed_uri': 'http://127.0.0.1:5000/ldp/cas/structure',
+    }
+    stamp_abom(invoice)
+    invoice_id = store.put((json.dumps(invoice) + '\n').encode('utf-8'))
+    raw_invoice = store.get(invoice_id)
+    stored = json.loads(
+        raw_invoice.decode('utf-8')
+        if isinstance(raw_invoice, (bytes, bytearray))
+        else raw_invoice
+    )
+    assert stored['@type'] == 'prov:Entity'
+    assert '@id' not in stored
+    invoice_uri = f'http://127.0.0.1:5000/ldp/invoices/{from_ni(invoice_id)}'
+    client = ContentMesh(ipfsClient=None, CATS_HOME=str(tmp_path))
+    monkeypatch.setattr(client, 'ensure_bootstrap_content_store', lambda: None)
+
+    class _Resp:
+        status_code = 200
+        ok = True
+        content = b'{}'
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {'bom': {'invoice_uri': invoice_uri}}
+
+    monkeypatch.setattr(
+        content_mesh_mod.requests, 'post', lambda *args, **kwargs: _Resp()
+    )
+    client.catSubmit({
+        'content_id': order_id,
+        'order_uri': f'http://127.0.0.1:5000/ldp/orders/{from_ni(order_id)}',
+    })
+    captured = capsys.readouterr().out
+    assert 'Enterprise Resource Planning (ERP):' in captured
+    assert ' -    Class: Invoice' in captured
+    assert ' -   Format: aBOM (as-built BOM)' in captured
+    assert ' - Ontology: prov:Entity' in captured
+    assert "'@type': 'prov:Entity'" in captured
+    assert "'prov': 'http://www.w3.org/ns/prov#'" in captured
+    assert "'data_uri': 'http://127.0.0.1:5000/ldp/cas/data'" in captured
 
 
 def test_flatten_bom_returns_inspect_tree_without_mutating_response():

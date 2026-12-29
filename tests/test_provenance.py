@@ -26,14 +26,14 @@ from cats.network.registry import (
     assert_plant_as_executed_snapshot,
 )
 
-from data.input.function.process import (
+from data.inputs.iris.function.process import (
     egress,
     ingress,
     integration_cache,
     process_0,
     process_1,
 )
-from data.input.function.infrafunction import infrafunction_subproc
+from data.inputs.iris.function.infrafunction import infrafunction_subproc
 
 PROCESS_BIND_KEYS = (
     'ingress_subproc',

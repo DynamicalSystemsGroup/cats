@@ -4,10 +4,10 @@ import re
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PROCESS_PY = (
-    REPO_ROOT / 'data' / 'input' / 'function' / 'process' / 'callables.py'
+    REPO_ROOT / 'data' / 'inputs' / 'iris' / 'function' / 'process' / 'callables.py'
 )
 INFRAFUNCTION_PY = (
-    REPO_ROOT / 'data' / 'input' / 'function' / 'infrafunction' / 'actuator.py'
+    REPO_ROOT / 'data' / 'inputs' / 'iris' / 'function' / 'infrafunction' / 'actuator.py'
 )
 
 PROCESS_PUBLIC_SURFACE = (
@@ -61,7 +61,7 @@ def test_no_star_import_from_process_or_infrafunction():
 
 def test_process_all_matches_public_surface():
     """process.__all__ matches the locked public surface allowlist."""
-    from data.input.function import process as proc
+    from data.inputs.iris.function import process as proc
 
     assert tuple(proc.__all__) == PROCESS_PUBLIC_SURFACE
     for name in PROCESS_PUBLIC_SURFACE:

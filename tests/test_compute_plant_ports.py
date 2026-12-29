@@ -5,15 +5,16 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 PROCESS_PY = (
-    REPO_ROOT / 'data' / 'input' / 'function' / 'process' / 'callables.py'
+    REPO_ROOT / 'data' / 'inputs' / 'iris' / 'function' / 'process' / 'callables.py'
 )
 INFRAFUNCTION_PY = (
-    REPO_ROOT / 'data' / 'input' / 'function' / 'infrafunction' / 'actuator.py'
+    REPO_ROOT / 'data' / 'inputs' / 'iris' / 'function' / 'infrafunction' / 'actuator.py'
 )
 ENTRYPOINT_PY = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'plant'
     / 'ray_job_result_entrypoint.py'
@@ -21,7 +22,8 @@ ENTRYPOINT_PY = (
 RAY_COMPUTE_PY = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'plant'
     / 'ray_compute_utils.py'
@@ -29,7 +31,8 @@ RAY_COMPUTE_PY = (
 OBJ_STORE_UTILS = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'infrastructure'
     / 'obj_store_utils.py'
@@ -38,7 +41,8 @@ OBJ_STORE_UTILS = (
 PLANT_UTILS = (
     REPO_ROOT
     / 'data'
-    / 'input'
+    / 'inputs'
+    / 'iris'
     / 'structure'
     / 'plant'
     / 'plant_utils.py'
@@ -80,8 +84,8 @@ class _FakePlantPort:
 
 def test_process_uses_compute_port_no_ray():
     """Process hotFs use ComputePort and must not import Ray adapters."""
-    from data.input.function import process as proc
-    from data.input.function.process.compute_port import ComputePort
+    from data.inputs.iris.function import process as proc
+    from data.inputs.iris.function.process.compute_port import ComputePort
 
     text = PROCESS_PY.read_text(encoding='utf-8')
     for banned in ('import ray', 'ray.data', 'JobSubmissionClient', '_run_ray_batches'):
@@ -224,8 +228,8 @@ def test_ray_plant_port_wait_surfaces_job_info_when_logs_empty(monkeypatch):
 
 def test_infrafunction_subproc_uses_plant_port_and_job_handle(tmp_path, monkeypatch):
     """infrafunction_subproc submits via PlantPort and uses JobHandle scratch."""
-    from data.input.function.infrafunction import actuator
-    from data.input.function.infrafunction import infrafunction_subproc
+    from data.inputs.iris.function.infrafunction import actuator
+    from data.inputs.iris.function.infrafunction import infrafunction_subproc
 
     class _Store:
         def __init__(self):
@@ -260,7 +264,7 @@ def test_infrafunction_subproc_uses_plant_port_and_job_handle(tmp_path, monkeypa
     def _fake_subproc(x):
         return x
 
-    def _stub_write(job_dir, input, integrated_subproc, object_store, handle):
+    def _stub_write(job_dir, input, integrated_subproc, object_store, handle, num_partitions=1):
         Path(job_dir).joinpath('subproc.pkl').write_bytes(b'x')
         object_store.write_job_scratch(job_dir, handle)
 

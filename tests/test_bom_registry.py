@@ -358,7 +358,7 @@ def test_link_process_via_content_id(monkeypatch, tmp_path):
     BomRegistry(str(tmp_path)).put(record)
     BomLdpStore(str(tmp_path)).put('QmLinkBom', signed)
 
-    from data.input.function.process import process_0, process_1
+    from data.inputs.iris.function.process import process_0, process_1
 
     fake = MagicMock()
     client = ContentMesh(ipfsClient=fake, CATS_HOME=str(tmp_path))

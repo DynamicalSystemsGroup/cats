@@ -271,3 +271,87 @@ def test_get_enhanced_bom_materializes_root_then_modules(monkeypatch, tmp_path):
     assert module_gets.index(('QmRoot', 'structure-root')) < module_gets.index(
         ('QmPlant', 'structure/plant')
     )
+
+
+def test_get_enhanced_bom_materializes_named_input(monkeypatch, tmp_path):
+    """A named input lands under data/inputs/<name> and does not write its sibling."""
+    fake = MagicMock()
+    client = ContentMesh(ipfsClient=fake, CATS_HOME=str(tmp_path))
+    monkeypatch.setattr(client, 'ensure_bootstrap_content_store', lambda: None)
+
+    input_home = tmp_path / 'inputs'
+    output_home = tmp_path / 'output'
+    input_home.mkdir()
+    output_home.mkdir()
+    (input_home / 'iris' / 'structure').mkdir(parents=True)
+
+    bom = {'invoice_cid': 'QmInv', 'log_cid': None, 'init_data_cid': 'QmData'}
+    invoice = {'order_cid': 'QmOrder'}
+    order = {
+        'structure_cid': 'QmStruct',
+        'structure_filepath': 'spacecraft/structure',
+        'function_cid': 'QmFn',
+        'invoice_cid': 'QmInv2',
+    }
+    structure = {
+        'root_cid': 'QmRoot',
+        'plant_cid': 'QmPlant',
+        'infrastructure_cid': 'QmInfra',
+    }
+    function = {
+        'process_cid': 'QmProcBind',
+        'infrafunction_cid': 'QmIfrBind',
+        'process_source_cid': 'QmProcSrc',
+        'infrafunction_source_cid': 'QmIfrSrc',
+    }
+
+    def _get(content_id, filepath, output=None):
+        dest_root = Path(output or tmp_path)
+        path = dest_root / filepath
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if filepath == 'bom.json':
+            path.write_text(json.dumps(bom))
+        elif filepath == 'invoice.json':
+            path.write_text(json.dumps(invoice))
+        elif filepath == 'order.json':
+            path.write_text(json.dumps(order))
+        elif filepath == 'structure-root':
+            path.mkdir(parents=True, exist_ok=True)
+            (path / 'main.tf').write_text('from-order-root\n')
+            (path / 'outputs.tf').write_text('out\n')
+            (path / '.terraform.lock.hcl').write_text('lock\n')
+        elif filepath.endswith('/plant'):
+            path.mkdir(parents=True, exist_ok=True)
+            (path / 'main.tf').write_text('plant\n')
+        elif filepath.endswith('/infrastructure'):
+            path.mkdir(parents=True, exist_ok=True)
+            (path / 'main.tf').write_text('infra\n')
+        elif filepath.endswith('function/process'):
+            path.mkdir(parents=True, exist_ok=True)
+            (path / '__init__.py').write_text('# process\n')
+        elif filepath.endswith('function/infrafunction'):
+            path.mkdir(parents=True, exist_ok=True)
+            (path / '__init__.py').write_text('# ifr\n')
+        return filepath
+
+    def _cat(content_id):
+        if content_id == 'QmStruct':
+            return json.dumps(structure)
+        if content_id == 'QmFn':
+            return json.dumps(function)
+        return '{}'
+
+    monkeypatch.setattr(client, 'get', _get)
+    monkeypatch.setattr(client, 'cat', _cat)
+
+    client.getEnhancedBom(
+        'QmBom', INPUT_HOME=str(input_home), OUTPUT_HOME=str(output_home)
+    )
+    spacecraft = input_home / 'spacecraft'
+    assert (spacecraft / 'structure' / 'main.tf').read_text() == 'from-order-root\n'
+    assert (spacecraft / 'function' / 'process' / '__init__.py').is_file()
+    assert not (input_home / 'iris' / 'function').exists()
+    assert not (input_home / 'function').exists()
+    assert (input_home / 'iris' / 'structure').is_dir()
+    assert not (input_home / 'iris' / 'structure' / 'main.tf').exists()
+

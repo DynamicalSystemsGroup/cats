@@ -10,7 +10,7 @@ from cats.network.registry import (
     assert_invoice_data_chain,
     assert_order_pairing_lineage,
 )
-from data.input.function.process import process_1
+from data.inputs.iris.function.process import process_1
 
 
 def _cat_response_fixture(
@@ -108,7 +108,7 @@ def _last_order(put_objs):
 def _invoice_payloads(put_objs):
     return [
         obj for obj in put_objs
-        if isinstance(obj, dict) and set(obj) == {'data_uri'}
+        if isinstance(obj, dict) and obj.get('@type') == 'prov:Entity' and 'data_uri' in obj
     ]
 
 

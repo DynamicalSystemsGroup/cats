@@ -251,11 +251,11 @@ def _load_module(path, name):
 
 def _structure(calls):
     plant_utils = _load_module(
-        REPO_ROOT / 'data/input/structure/plant/plant_utils.py',
+        REPO_ROOT / 'data/inputs/iris/structure/plant/plant_utils.py',
         'test_once_plant_utils',
     )
     obj_utils = _load_module(
-        REPO_ROOT / 'data/input/structure/infrastructure/obj_store_utils.py',
+        REPO_ROOT / 'data/inputs/iris/structure/infrastructure/obj_store_utils.py',
         'test_once_obj_store_utils',
     )
 

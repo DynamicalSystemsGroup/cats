@@ -165,7 +165,7 @@ def test_link_structure_from_filepath(monkeypatch, tmp_path):
 
     invoice = next(
         obj for obj in put_objs
-        if isinstance(obj, dict) and set(obj) == {'data_uri'}
+        if isinstance(obj, dict) and obj.get('@type') == 'prov:Entity' and 'data_uri' in obj
     )
     assert_invoice_data_chain({'data_cid': data_id}, invoice)
 

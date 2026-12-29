@@ -12,8 +12,8 @@ from cats.network.bom import (
     strip_ebom_stems,
 )
 from cats.network.cas import ref_id, sha256_hex, to_ni
-from data.input.function.infrafunction import infrafunction_subproc
-from data.input.function.process import (
+from data.inputs.iris.function.infrafunction import infrafunction_subproc
+from data.inputs.iris.function.process import (
     egress,
     ingress,
     integration_cache,
