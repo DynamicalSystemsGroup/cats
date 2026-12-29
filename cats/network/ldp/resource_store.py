@@ -2,12 +2,41 @@
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
 from typing import Any, Literal
 
 from cats.network.cas.digest import content_id_fs_key
 
 ResourceKind = Literal['invoices', 'orders']
+
+ABOM_CONTEXT = {
+    'prov': 'http://www.w3.org/ns/prov#',
+    'order_uri': {'@type': '@id'},
+    'data_uri': {'@type': '@id'},
+    'data_stages_uri': {'@type': '@id'},
+    'seed_uri': {'@type': '@id'},
+    'structure_as_executed_uri': {'@type': '@id'},
+    'runtime_sbom_uri': {'@type': '@id'},
+}
+
+
+def stamp_abom(invoice: dict[str, Any]) -> dict[str, Any]:
+    """Mark an Invoice as a ``prov:Entity``. The hashed body has no ``@id``."""
+    invoice.pop('@id', None)
+    invoice['@context'] = {
+        key: dict(value) if isinstance(value, dict) else value
+        for key, value in ABOM_CONTEXT.items()
+    }
+    invoice['@type'] = 'prov:Entity'
+    return invoice
+
+
+def published_abom(invoice: dict[str, Any], invoice_uri: str) -> dict[str, Any]:
+    """LDP copy of a stamped Invoice. ``@id`` is the Invoice locator."""
+    published = deepcopy(invoice)
+    published['@id'] = invoice_uri
+    return published
 
 
 def resource_ldp_path(kind: ResourceKind, content_id: str) -> str:

@@ -212,9 +212,8 @@ class Executor:
             self.enhanced_bom['log_uri'] = log_uri
 
         # Process replay dictionary (CFL §4B / #187). num_partitions is the
-        # observed I/O + hotF alignment `n` this run used (Processor's
-        # env-selected value today; Seed becomes the control-plane home once
-        # Executor reads `n` from it - see populate_invoice_seed_field plan).
+        # count this run used, copied from the Order Process. The seed records
+        # it after ingress and the Ray job; it does not choose the next run.
         # rng_seed: Process/NumPy-usable int (np.random.default_rng); also
         # Ray Data seed=-acceptable via a Plant ComputePort adapter, should a
         # stochastic step ever forward it - Process itself must not import Ray.
@@ -242,13 +241,18 @@ class Executor:
         # every execution, not just a re-hash that happens to match it.
         order_id = order_request['order_id']
         set_ref(invoice, 'order', order_id)
+        from cats.network.ldp.resource_store import published_abom, stamp_abom
+
+        stamp_abom(invoice)
         invoice_id = mesh.put_json(invoice)
         # Phase 2b: publish Invoice LDP resource (URI address of record).
         from cats.network.cas import LocatorIndex
         from cats.network.ldp import InvoiceLdpStore, invoice_ldp_uri
 
-        InvoiceLdpStore(self.runtime.CATS_HOME).put(invoice_id, invoice)
         inv_uri = invoice_ldp_uri(invoice_id)
+        InvoiceLdpStore(self.runtime.CATS_HOME).put(
+            invoice_id, published_abom(invoice, inv_uri)
+        )
         LocatorIndex(self.runtime.CATS_HOME).put(
             invoice_id, uri=inv_uri, media_type='application/json'
         )

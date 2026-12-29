@@ -181,17 +181,27 @@ class AddressStore:
             content_id = ni
 
         if is_http_uri(content_id):
+            path = urlparse(content_id).path or ''
+            # /ldp/invoices and /ldp/orders hold the published copy (@id added).
+            # The path key is the CAS id of the hashed body, not a hash of this copy.
+            published_copy = bool(
+                _INVOICE_PATH.match(path) or _ORDER_PATH.match(path)
+            )
             local = self._local_ldp_bytes(content_id)
             if local is not None:
                 data, path_digest = local
             else:
                 data = self._http_get_bytes(content_id)
                 path_digest = None
-            digest = self._resolve_expect_digest(content_id, expect_digest) or path_digest
-            if digest is not None and sha256_hex(data) != digest:
-                raise RuntimeError(
-                    f'URI sha256 mismatch for {content_id!r} (expected {digest})'
+            if not published_copy:
+                digest = (
+                    self._resolve_expect_digest(content_id, expect_digest)
+                    or path_digest
                 )
+                if digest is not None and sha256_hex(data) != digest:
+                    raise RuntimeError(
+                        f'URI sha256 mismatch for {content_id!r} (expected {digest})'
+                    )
             return data
 
         if is_ni_or_digest(content_id):
