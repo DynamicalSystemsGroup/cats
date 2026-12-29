@@ -1,7 +1,7 @@
 """Heal the live Kind Ray head. Order-submitted Plant IaC is frozen.
 
 ``once --order-uri`` rematerializes ``plant/`` from the Order's plant CID, so
-edits to ``data/input/structure/plant/main.tf`` never Helm-upgrade an already
+edits to ``data/inputs/iris/structure/plant/main.tf`` never Helm-upgrade an already
 applied Structure. After an OOM kill of JobSupervisor the dashboard stays up
 and later jobs FAIL with empty logs. This patches the live RayCluster CR
 (4G head, Ray worker OOM monitor off) from cats/, then **deletes the head
@@ -166,33 +166,40 @@ def _wait_new_head(
     kube_context: str,
     *,
     old_uid: str | None,
-    timeout: float = 180,
+    require_new: bool = True,
+    timeout: float = 420,
 ) -> dict:
     deadline = time.time() + timeout
     last: dict | None = None
     while time.time() < deadline:
         last = _head_pod(kube_context)
         uid = (last or {}).get('metadata', {}).get('uid')
-        if last and uid and uid != old_uid and _pod_ready(last):
+        if last and uid and _pod_ready(last) and (not require_new or uid != old_uid):
             return last
         time.sleep(2)
     phase = (last or {}).get('status', {}).get('phase')
+    restarted = 'after restart ' if require_new else ''
     raise RuntimeError(
-        'Ray head pod did not become Ready after restart '
+        f'Ray head pod did not become Ready {restarted}'
         f'(phase={phase!r}, memory={_pod_memory(last)!r}). '
         'Raise Docker Desktop memory if the pod is Pending.'
     )
 
 
 def heal_live_ray_head(*, kube_context: str | None, job_endpoint: str | None) -> dict:
-    """Patch the live RayCluster head to 4G, roll the pod, wait for dashboard."""
+    """Patch a live Ray head below 4G, roll that pod, and wait for the dashboard.
+
+    A head already at 4G is left running. The heal waits for Ready instead of
+    deleting a pod that is still starting.
+    """
     if not kube_context:
         return {'skipped': 'no kubeconfig_context'}
     if shutil.which('kubectl') is None:
         return {'skipped': 'kubectl not on PATH'}
     cluster = _ray_cluster_name(kube_context)
     pod = _head_pod(kube_context)
-    if _memory_is_healed(_pod_memory(pod)) and _pod_ready(pod):
+    memory = _pod_memory(pod)
+    if _memory_is_healed(memory) and _pod_ready(pod):
         print(
             f'Ray head already {HEAD_MEMORY} and Ready on {kube_context}; skip roll.'
         )
@@ -201,6 +208,25 @@ def heal_live_ray_head(*, kube_context: str | None, job_endpoint: str | None) ->
             'rolled': False,
             'cluster': cluster,
             'memory': HEAD_MEMORY,
+        }
+    if _memory_is_healed(memory):
+        print(
+            f'Ray head already {HEAD_MEMORY} on {kube_context}; '
+            'waiting for Ready without rolling the pod.'
+        )
+        ready = _wait_new_head(
+            kube_context,
+            old_uid=(pod or {}).get('metadata', {}).get('uid'),
+            require_new=False,
+        )
+        if job_endpoint:
+            _wait_dashboard(job_endpoint)
+        live_memory = _pod_memory(ready)
+        return {
+            'patched': False,
+            'rolled': False,
+            'cluster': cluster,
+            'memory': live_memory or HEAD_MEMORY,
         }
 
     print(
