@@ -4,8 +4,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from data.input.function.process.callables import egress, ingress
-from data.input.structure.plant.partition_layout import (
+from data.inputs.iris.function.process.callables import egress, ingress
+from data.inputs.iris.structure.plant.partition_layout import (
     list_part_cars,
     list_part_layout,
     part_car_name,
@@ -13,8 +13,8 @@ from data.input.structure.plant.partition_layout import (
     round_robin_paths,
     split_file_bytes,
 )
-from data.input.structure.plant.ray_compute_utils import _part_inputs
-from data.input.structure.plant.ray_io_utils import run_partition_ingress
+from data.inputs.iris.structure.plant.ray_compute_utils import _part_inputs
+from data.inputs.iris.structure.plant.ray_io_utils import run_partition_ingress
 
 
 def test_part_name_stable():
@@ -195,15 +195,29 @@ def test_run_partition_ingress_requires_cats_home(tmp_path):
     mesh.put_dir.assert_not_called()
 
 
-def test_processor_io_partitions_env(monkeypatch):
-    monkeypatch.setenv('CATS_IO_PARTITIONS', '4')
-    from cats.executor.function.processor import _io_partitions
+def test_partition_count_reads_the_process_field():
+    from cats.executor.function.processor import _partition_count
 
-    assert _io_partitions() == 4
+    assert _partition_count({}) == 1
+    assert _partition_count({'num_partitions': '4'}) == 1
+    assert _partition_count({'num_partitions': 4}) == 4
 
 
-def test_processor_io_partitions_default(monkeypatch):
-    monkeypatch.delenv('CATS_IO_PARTITIONS', raising=False)
-    from cats.executor.function.processor import _io_partitions
+def test_partition_count_rejects_a_nonpositive_int():
+    from cats.executor.function.processor import _partition_count
 
-    assert _io_partitions() == 1
+    with pytest.raises(ValueError, match='must be >= 1'):
+        _partition_count({'num_partitions': 0})
+
+
+def test_create_order_request_rejects_a_nonpositive_count():
+    from cats.network.content_mesh import ContentMesh
+
+    with pytest.raises(ValueError, match='must be an int >= 1'):
+        ContentMesh.create_order_request(
+            object(),
+            None, None, None, None, None,
+            data_dirpath='.',
+            structure_filepath='.',
+            num_partitions=0,
+        )
