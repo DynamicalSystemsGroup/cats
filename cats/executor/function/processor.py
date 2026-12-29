@@ -9,7 +9,7 @@ from cats.utils import wait_for_directory
 _TRANSPORT_PORT_HINT = (
     'Process transport callables must accept a `transport` argument '
     '(TransportPort: migrate / stage_for_plant). Recreate the Order with '
-    'ingress/egress/integration_cache from data.input.function.process.'
+    'ingress/egress/integration_cache from data.inputs.iris.function.process.'
 )
 
 
@@ -24,17 +24,16 @@ def _call_transport_port(subproc, *, label, **kwargs):
         raise
 
 
-def _io_partitions() -> int:
-    raw = os.environ.get('CATS_IO_PARTITIONS', '1').strip() or '1'
-    try:
-        n = int(raw)
-    except ValueError as exc:
-        raise ValueError(
-            f'CATS_IO_PARTITIONS must be an int, got {raw!r}'
-        ) from exc
-    if n < 1:
-        raise ValueError(f'CATS_IO_PARTITIONS must be >= 1, got {n}')
-    return n
+def _partition_count(process) -> int:
+    """Partition count stored on the Order Process. A missing field is 1."""
+    if not isinstance(process, dict) or 'num_partitions' not in process:
+        return 1
+    raw = process['num_partitions']
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        return 1
+    if raw < 1:
+        raise ValueError(f'Process num_partitions must be >= 1, got {raw}')
+    return raw
 
 
 class Processor:
@@ -57,7 +56,7 @@ class Processor:
         self.ingress_data_id = None
         self.integration_data_id = None
         self.egress_data_id = None
-        self.num_partitions = _io_partitions()
+        self.num_partitions = _partition_count(self.infraFunction.process)
         self.run_emitter = None
 
     def _load_plant_utils(self):
@@ -148,8 +147,6 @@ class Processor:
         # Plant, rather than running it in this (ephemeral executor) process.
         # Plant dispatch surface and object-store come from Plant.context() /
         # InfraStructure.obj_store_context(), not Runtime fields.
-        # Propagate partition count for RayComputePort alignment.
-        os.environ['CATS_IO_PARTITIONS'] = str(self.num_partitions)
         try:
             _output, job_handle = self.infraFunction.infrafunction_subproc(
                 self.infraFunction.integrated_subproc,
@@ -157,6 +154,7 @@ class Processor:
                 self.infraFunction.runtime.INTEGRATION_HOME,
                 object_store=object_store,
                 plant=plant,
+                num_partitions=self.num_partitions,
             )
         except RuntimeError as exc:
             from cats.executor.structure.ray_heal import enrich_ray_wait_error
