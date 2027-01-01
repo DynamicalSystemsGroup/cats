@@ -1,0 +1,16 @@
+# Direct dependencies of this input. See data/inputs/README.md.
+[project]
+name = "cats-input-structure"
+version = "0.0.0"
+requires-python = ">=3.12.5,<3.13"
+dependencies = [
+    "requests>=2.31.0",  # inherited from cats
+]
+
+[tool.uv]
+package = false
+constraint-dependencies = ["requests==2.34.2"]
+
+[tool.cats-input]
+inherited = ["requests"]
+packaging = "planned"

@@ -26,6 +26,8 @@
   uv sync             # creates .venv and installs locked dependencies from uv.lock
   ```
   (`make deps-uv-sync` runs the same three steps. See [`ENV.md`](./ENV.md) for the full `uv sync` / `uv run` workflow.)
+  Then run `uv sync --group inputs` to add the packages that `iris`, inputs generated from it, and the test suite need,
+  or `uv sync --group inputs --group notebooks` to also add Marimo for the demos.
 3. [**kind**](https://kind.sigs.k8s.io/docs/user/quick-start/#installing-from-release-binaries) (>= 0.20.0)
   (`make deps-kind`)
 4. [**kubectl**](https://kubernetes.io/docs/tasks/tools/install-kubectl-macos/) (>= 1.27.3") (`make deps-kubectl`)
@@ -51,7 +53,7 @@
 * [**helm**](https://helm.sh/docs/intro/install/) (>= 3.12.1) — optional; `terraform apply` manages Helm
   releases itself via the `hashicorp/helm` provider, which talks to the Helm SDK directly and doesn't shell
   out to a `helm` binary. Only install this CLI if you want to manually inspect releases with commands like
-  `helm list` / `helm get` against the `kind-cats` cluster. (`make deps-helm`, or `make deps-all` to include it
+  `helm list` / `helm get` against the `kind-iris` cluster. (`make deps-helm`, or `make deps-all` to include it
   alongside everything else.)
 * [**Graphviz**](https://graphviz.org/download/) — optional; required for PNG output from
   [Diagramming](../../README.md#diagramming) (`make diagrams`, `code2flow` / `pyreverse`). Provides `dot`

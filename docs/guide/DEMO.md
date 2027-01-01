@@ -16,11 +16,11 @@ Live Orders use Node **CAS-over-HTTP**. Host Kubo is optional operator tooling. 
 ```bash
 # CATs working directory
 cd cats
-uv sync --extra ops
+uv sync --group inputs --group notebooks
 ```
 
-`uv sync` creates/updates `.venv` from the locked dependencies (`uv.lock`); `--extra ops` adds Marimo, Ray, and
-pandas for the mesh workflow. `uv run` (below) uses this environment automatically — no manual activation needed.
+`uv sync` creates/updates `.venv` from the locked dependencies (`uv.lock`). `--group inputs` adds Ray, pyarrow,
+and cloudpickle for the `iris` mesh workflow, and `--group notebooks` adds Marimo. `uv run` (below) uses this environment automatically — no manual activation needed.
 
 ##### 3. Deploy CAT Node *in Terminal A*:
 
@@ -35,7 +35,7 @@ make node-stop               # Flask only — host Kubo left running if you star
 
 Execute CATs on a single-node Mesh via Marimo — the **REPLaC (REPL as Code) Workflow UI** of Function [FaaS], used to compose Process [Composed Function] (transport callables plus a Higher-Order Transfer Function / hotF, `integrated_subproc`) for InfraFunction [Actuator] to dispatch onto Plant [SaaS]. Function sources are packaged as `data/inputs/iris/function/process/` and `data/inputs/iris/function/infrafunction/` (import the package public surfaces). Compose Orders with **named imports** of the Process public surface only (`ingress`, `egress`, `integration_cache`, `process_*`, … — see `process.__all__`); never `from data.inputs.iris.function.process import *`. Stock surfaces are Order-bound as named-bind JSON leaves (`contentId` + optional `source_uri` / `module` / `qualname`); non-stock REPL callables still pickle. Across runs, `linkProcess` mutates Function lineage, `linkStructure` mutates Structure lineage, and `linkOrder` mutates Function and/or Structure in one lineage step (all chain prior Invoice **data** equality via `data_uri` / `ni:`). Each `link*` accepts a prior HTTP `cat_response` **or** `content_id=` / `data_uri=` / `bom_uri=` / `hl=` resolved through the Node-local BOM registry (`GET /ldp/registry/…`; see [`BomRegistry.md`](../provenance/BomRegistry.md)). Legacy `bom_cid=` / `data_cid=` are rejected. Recreate Orders after Function module-path or bind-shape changes.
 
-**What you should see after CAT0 `catSubmit`:** HTTP envelope with `content_id`, `bom_ldp_uri`, optional `hl` / `bom_solid_uri`; signed `bom` carrying `invoice_uri` / `log_uri` / `node_did` + Data Integrity proof. Order URI is on the Invoice (`invoice.order_uri`), not on the HTTP envelope. That Order body is the Order (mBOM): a JSON-LD `prov:Plan` with `@context`, `@type`, `@id`, `function_uri`, `structure_uri`, and `invoice_uri`. `flatten_bom` (CAT1 in the demos) **returns** `{invoice, log}` with uri slots kept and fetched JSON under each parent’s `flat` (`max_depth=4` by default) — it does not mutate the envelope. CAT1 uses `linkProcess` (Function lineage) — not a second independent `create_order_request`.
+**What you should see after CAT0 `catSubmit`:** HTTP envelope with `content_id`, `bom_ldp_uri`, optional `hl` / `bom_solid_uri`; signed `bom` carrying `invoice_uri` / `log_uri` / `node_did` + Data Integrity proof. This ExecutionBom is the final output of an Order submission and plays the [Service BOM (as-maintained) role](../provenance/BOM.md#the-cat-bom-as-the-slm-service-bom) owned by Service Lifecycle Management (SLM); `catSubmit` prints its compact SLM view after the Order and the Invoice. Order URI is on the Invoice (`invoice.order_uri`), not on the HTTP envelope. That Order body is the Order (mBOM): a JSON-LD `prov:Plan` with `@context`, `@type`, `@id`, `function_uri`, `structure_uri`, and `invoice_uri`. `flatten_bom` (CAT1 in the demos) **returns** `{invoice, log}` with uri slots kept and fetched JSON under each parent’s `flat` (`max_depth=4` by default) — it does not mutate the envelope. CAT1 uses `linkProcess` (Function lineage) — not a second independent `create_order_request`.
 
 Marimo’s working directory is `notebooks/`. `from cats import …` does not import
 Order Function sources (`cats/` must not `import data`). The registry-first demo’s
@@ -56,7 +56,8 @@ After CAT0 `catSubmit`, [`cats_lineage_demo.py`](../../notebooks/cats_lineage_de
 library helpers as the unit suites: registry **index parity**, **handoff projection**
 completeness, **claims reachability**, then **control-plane handoff coherence**,
 then **content equivalence** (`assert_*_content_equiv` before flatten), then
-**stageLineage directory-manifest** hops (`assert_directory_manifest_equiv` /
+**stageLineage directory-manifest** hops, looked up by stage name
+(`stage_lineage` / `assert_directory_manifest_equiv` /
 `assert_stage_lineage_payload_equiv`) — not “all HTTP content ∈ registry.”
 
 **Not in this notebook** ([`cats_lineage_demo.py`](../../notebooks/cats_lineage_demo.py)): this walk is **demo-proved** on one Structure (KubeRay + MinIO + CAS), not **interop-proved** (same Function CID graph on ≥2 Structure adapter sets) — see [`INTEROP.md`](../storage/INTEROP.md).

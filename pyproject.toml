@@ -28,22 +28,11 @@ dependencies = [
     "requests>=2.31.0",
     "flask>=3.0.0",
     "python-dotenv>=1.0.0",
-    "cloudpickle>=3.0.0",
     "cryptography>=42.0.0",
     "rfc8785>=0.1.0",
-    "py-cid>=0.5.0",
-    "py-multihash>=3.0.0",
-    "cbor2>=5.4.0",
 ]
 
 [project.optional-dependencies]
-ops = [
-    "ray[default,data]>=2.45.0",
-    "pandas>=2.2.3",
-    "marimo>=0.23.0",
-    "tqdm>=4.66.5",
-    "pyarrow>=18.0.0",
-]
 rtm = [
     "rdflib>=7.0",
     "pyshacl>=0.26",
@@ -58,9 +47,23 @@ dev = [
     "build",
     "code2flow",
     "pylint",
-    "rdflib>=7.0",
-    "pyshacl>=0.26",
+    "cats[rtm]",
+    "numpy>=2.0.0",
+    "pandas>=2.2.3",
 ]
+notebooks = [
+    "marimo>=0.23.0",
+]
+# Dependencies of inputs the CAT Node imports in-process. See data/inputs/README.md.
+inputs = [
+    "cats-input-iris",
+]
+
+[tool.uv.sources]
+cats-input-iris = { path = "data/inputs/iris" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [project.urls]
 Homepage = "https://github.com/DynamicalSystemsGroup/cats"

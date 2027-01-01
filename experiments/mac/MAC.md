@@ -29,11 +29,11 @@
 ```bash
 # CATs working directory
 cd cats
-uv sync --extra ops
+uv sync --group notebooks
 uv pip install -r experiments/mac/requirements-mac.txt
 ```
 
-The base install includes `python-dotenv`; `--extra ops` adds Marimo. `experiments/mac/requirements-mac.txt`
+The base install includes `python-dotenv`; `--group notebooks` adds Marimo. `experiments/mac/requirements-mac.txt`
 adds the LangChain/LangGraph packages used only by this experiment — it's installed with `uv pip install`
 directly into the project's `.venv` and isn't part of `pyproject.toml`/`uv.lock`, since it's experiment-only
 and not a package extra of `cats`. `uv run` (below) uses this `.venv` automatically — no manual activation

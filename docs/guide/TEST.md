@@ -51,14 +51,14 @@ These do **not** assert that all HTTP content lives in the registry.
 For mesh-reachable LDP hints in `hl:`, set `CAT_NODE_HOST` to an address peers can open
 (loopback only warns).
 
-1. **[Install CATs](https://github.com/DynamicalSystemsGroup/cats/tree/cats2?tab=readme-ov-file#get-started)** (`uv sync --extra ops --group dev` for mesh demos and tests; `dev` provides `pytest`)
+1. **[Install CATs](https://github.com/DynamicalSystemsGroup/cats/tree/cats2?tab=readme-ov-file#get-started)** (`uv sync --group inputs --group dev` for tests; `dev` provides `pytest` and `pandas`, and `inputs` provides the `cloudpickle`, `pyarrow`, and Ray packages the `iris` code needs)
   - **Root Dependency**: see `[NodeLifeCycle.md](./NodeLifeCycle.md)` — `make node-start` soft-probes
   ContentStore (Kubo optional §6r/§6s). Host Kubo detail: `[IPFS.md](../storage/IPFS.md)`.
 2. **Session 1**
   a. *[Create the environment](./ENV.md)*
   ```bash
   cd cats     
-  uv sync --extra ops --group dev
+  uv sync --group inputs --group dev
   ```
   - `uv run` (below) uses this `.venv` automatically — no manual activation needed.
   b. **Start Docker daemon** — needed for Structure MinIO scratch + Plant / KubeRay

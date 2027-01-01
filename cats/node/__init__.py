@@ -14,7 +14,7 @@ import sys
 
 # Ray's `uv run` integration rebuilds an isolated per-worker virtualenv from
 # pyproject.toml's base `dependencies` only, which omits `ray` itself (it
-# lives under the optional `ops` extra) - workers then fail with
+# lives under the optional `inputs` dependency group) - workers then fail with
 # `ModuleNotFoundError: No module named 'ray'`. Disabling it makes workers
 # inherit this process's own environment instead, where `ray` is already
 # installed. Must be set before anything below can spawn a Ray worker.
