@@ -38,6 +38,7 @@ data/testing/
 
 # data/input — downloaded/written at runtime
 data/input/order.json
+data/inputs/*/order.json
 data/input/__pycache__/
 data/input/function/__pycache__/
 data/input/structure/**/__pycache__/
@@ -49,6 +50,10 @@ data/input/structure/.applied-structure.id
 data/input/structure/.applied-structure.cid
 data/input/structure/.host-ipfs-daemon.pid
 data/input/structure/.host-ipfs-daemon.log
+data/inputs/*/structure/.applied-structure.id
+data/inputs/*/structure/.applied-structure.cid
+data/inputs/*/structure/.host-ipfs-daemon.pid
+data/inputs/*/structure/.host-ipfs-daemon.log
 
 # local artifacts
 local_artifacts/
