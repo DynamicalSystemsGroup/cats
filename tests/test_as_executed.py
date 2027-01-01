@@ -26,8 +26,8 @@ def _plant(**overrides):
     digest = 'a' * 64
     body = {
         'applied_structure_id': to_ni(digest),
-        'kind_cluster_name': 'cats',
-        'kubeconfig_context': 'kind-cats',
+        'kind_cluster_name': 'iris',
+        'kubeconfig_context': 'kind-iris',
         'ray_dashboard_address': 'http://127.0.0.1:8265',
         'ray_release_name': 'raycluster',
         'rebuilt': False,
@@ -81,8 +81,42 @@ def test_structure_as_executed_bind_ok_identity_and_payload():
         http_get_json=_store(**{sae_uri: sae}),
         expected_structure_as_executed=sae,
     )
-    assert entity['@id'] == sae_uri
+    assert entity['@id'] == '#structureAsExecuted'
+    assert entity['prov:specializationOf'] == {'@id': sae_uri}
     assert 'prov:wasDerivedFrom' not in entity
+
+
+def _named_sae_bom(sae_id: str | None) -> dict:
+    return build_execution_bom(
+        log_id='log1',
+        invoice_id='inv1',
+        ingress_data_id='shared',
+        ingress_data_uri='http://n/ldp/cas/shared',
+        structure_as_executed_id=sae_id,
+        structure_as_executed_uri=sae_id and f'http://n/ldp/cas/{sae_id}',
+    )
+
+
+def test_structure_as_executed_bind_selects_named_entry():
+    bom = _named_sae_bom('shared')
+    bom['stageLineage'].reverse()
+    entity = assert_structure_as_executed_bind(
+        bom, structure_as_executed_uri='http://n/ldp/cas/shared'
+    )
+    assert entity['@id'] == '#structureAsExecuted'
+
+
+def test_structure_as_executed_bind_ignores_other_named_entries():
+    with pytest.raises(AssertionError, match='no stageLineage entity'):
+        assert_structure_as_executed_bind(
+            _named_sae_bom(None),
+            structure_as_executed_uri='http://n/ldp/cas/shared',
+        )
+    with pytest.raises(AssertionError, match='does not match'):
+        assert_structure_as_executed_bind(
+            _named_sae_bom('sae1'),
+            structure_as_executed_uri='http://n/ldp/cas/shared',
+        )
 
 
 def test_structure_as_executed_bind_digest_across_collections():

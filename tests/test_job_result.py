@@ -10,6 +10,7 @@ import pytest
 from cats.executor.result import resolve_result_dir, write_job_result
 from cats.network.cas.digest import from_ni
 from cats.network.cas.store import CasHttpStore, cas_ldp_uri
+from cats.network.feedback import build_execution_bom
 
 
 def _put_json(store: CasHttpStore, obj) -> tuple[str, str]:
@@ -118,3 +119,37 @@ def test_missing_cited_blob_raises(tmp_path):
             result_dir=str(tmp_path / 'cat-result'),
         )
     assert invoice_id
+
+
+def test_named_stage_lineage_content_is_copied(tmp_path):
+    cats_home = tmp_path / 'cats-home'
+    result_dir = tmp_path / 'cat-result'
+    store = CasHttpStore(str(cats_home))
+    _invoice_id, invoice_uri = _put_json(store, {'data_uri': 'http://n/d'})
+    log_id, log_uri = _put_json(store, {'status': 'exited'})
+    kwargs = {}
+    blobs = {}
+    for stem in ('input_data', 'ingress_data', 'integration_data', 'data'):
+        cid = store.put(stem.encode())
+        blobs[cid] = stem.encode()
+        kwargs[f'{stem}_id'] = cid
+        kwargs[f'{stem}_uri'] = cas_ldp_uri(
+            from_ni(cid), base_url='http://127.0.0.1:5000'
+        )
+    bom = build_execution_bom(
+        log_id=log_id,
+        log_uri=log_uri,
+        invoice_id=_invoice_id,
+        invoice_uri=invoice_uri,
+        **kwargs,
+    )
+    # Content is still found through prov:specializationOf alone.
+    del bom['stageLineage'][1]['contentId']
+    bom_id, _ = _put_json(store, bom)
+    write_job_result(
+        {'bom': bom, 'content_id': bom_id},
+        cats_home=str(cats_home),
+        result_dir=str(result_dir),
+    )
+    for cid, blob in blobs.items():
+        assert (result_dir / 'cas' / from_ni(cid)).read_bytes() == blob

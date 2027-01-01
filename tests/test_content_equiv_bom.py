@@ -116,6 +116,32 @@ def test_bom_stage_lineage_fetch_equiv():
     mesh.catObj.assert_any_call('ni-stage')
 
 
+def test_bom_named_stage_lineage_fetches_specialized_content():
+    stage_uri = 'http://n/ldp/cas/stage1'
+    payload = b'stage-bytes'
+    entity = {
+        '@id': '#egressData',
+        'contentId': 'ni-stage',
+        'prov:specializationOf': {'@id': stage_uri},
+    }
+    bom = {'stageLineage': [entity]}
+    bodies = {stage_uri: payload, 'ni-stage': payload}
+    mesh = _mesh(bodies)
+    http_get_json, http_get = _http(bodies)
+    fetch_kw = dict(content_mesh=mesh, http_get_json=http_get_json, http_get=http_get)
+
+    assert_bom_content_equiv(bom, **fetch_kw)
+    mesh.catObj.assert_any_call('ni-stage')
+
+    bodies[stage_uri] = b'other-bytes'
+    with pytest.raises(AssertionError, match='must match'):
+        assert_bom_content_equiv(bom, **fetch_kw)
+
+    del entity['prov:specializationOf']
+    with pytest.raises(AssertionError, match='specializationOf'):
+        assert_bom_content_equiv(bom, **fetch_kw)
+
+
 def test_bom_fetch_equiv_mismatch_raises():
     uri = 'http://n/ldp/cas/x'
     mesh = _mesh({uri: {'k': 1}})

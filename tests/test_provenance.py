@@ -18,7 +18,12 @@ import pytest
 from cats import DATA_HOME, CONTENT_MESH as contentMesh
 from cats import INPUT_STRUCTURE_HOME, INPUT_DATA_HOME
 from cats.network import _node_init_endpoint
-from cats.network.cas import ref_id, ref_uri
+from cats.network.cas import (
+    assert_stage_lineage_payload_equiv,
+    ref_id,
+    ref_uri,
+    stage_lineage,
+)
 from cats.network.feedback import verify_execution_bom
 from cats.network.registry import (
     assert_distinct_executions,
@@ -155,6 +160,10 @@ def assert_provenance_record(bom_response, order_request, flat_bom):
     )
     assert bom.get('@context'), 'bom.@context should be set (JSON-LD Phase 1)'
     assert bom.get('@type'), 'bom.@type should be set (JSON-LD Phase 1)'
+    assert 'prov:Bundle' in bom['@type'], (
+        f'bom.@type should include prov:Bundle, got {bom["@type"]!r} '
+        '(restart a Node started before this change)'
+    )
     proof = bom.get('proof')
     assert isinstance(proof, dict), 'bom.proof should be set (Phase 1b)'
     assert proof.get('type') == 'DataIntegrityProof'
@@ -188,6 +197,28 @@ def assert_provenance_record(bom_response, order_request, flat_bom):
     assert order_id, 'order_request.content_id missing'
     assert ref_id(invoice, 'order') == order_id, (
         'Invoice.order ref must equal the submitted Order content id'
+    )
+
+    # --- Execution bind: the run used the Order and generated the Invoice ---
+    activity = bom.get('prov:wasGeneratedBy')
+    assert isinstance(activity, dict), 'bom.prov:wasGeneratedBy should be set'
+    used = activity.get('prov:used')
+    assert isinstance(used, dict), (
+        f'#executorRun prov:used should be the Order alone, got {used!r}'
+    )
+    assert used.get('contentId') == order_id, (
+        '#executorRun prov:used must be the submitted Order'
+    )
+    generated = activity.get('prov:generated')
+    assert isinstance(generated, dict), (
+        f'#executorRun prov:generated should be the output Invoice, '
+        f'got {generated!r}'
+    )
+    assert generated.get('@id') == bom['invoice_uri'], (
+        '#executorRun prov:generated must be the output Invoice'
+    )
+    assert generated.get('contentId') == ref_id(bom, 'invoice'), (
+        '#executorRun prov:generated contentId must match bom.invoice_uri'
     )
     assert ref_id(order, 'function'), 'order.function ref missing'
     assert ref_id(order, 'structure'), 'order.structure ref missing'
@@ -259,6 +290,42 @@ def assert_provenance_record(bom_response, order_request, flat_bom):
         assert _key(egressed_id) == _key(data_id), (
             'data_stages.egressed_data must match invoice.data'
         )
+    # --- stageLineage: one named entity and activity per stage ---
+    stages = stage_lineage(bom)
+    expected_stages = {
+        'ingress': ('#ingressData', '#ingress', ingress_id),
+        'integration': ('#integrationData', '#integration', integration_id),
+        'egress': ('#egressData', '#egress', egressed_id or data_id),
+        'structure_as_executed': (
+            '#structureAsExecuted',
+            '#reconcile',
+            ref_id(invoice, 'structure_as_executed'),
+        ),
+    }
+    assert list(stages) == list(expected_stages), (
+        f'bom.stageLineage stages unexpected: {list(stages)!r}'
+    )
+    for name, (entity_id, activity_id, content_id) in expected_stages.items():
+        entry = stages[name]
+        assert entry.entity.get('@id') == entity_id, (
+            f'{name} stage should be {entity_id}, got {entry.entity!r} '
+            '(restart a Node started before this change)'
+        )
+        assert entry.activity == activity_id
+        assert entry.content_id == content_id, (
+            f'{entity_id} contentId must match the Invoice stage'
+        )
+        assert entry.entity['prov:wasGeneratedBy'].get('dct:isPartOf') == {
+            '@id': '#executorRun'
+        }
+    assert stages['ingress'].derived_from_content_id == ref_id(input_invoice, 'data')
+    assert stages['integration'].derived_from == '#ingressData'
+    assert stages['egress'].derived_from == '#integrationData'
+    assert stages['structure_as_executed'].derived_from is None
+    assert_stage_lineage_payload_equiv(
+        bom, http_get_json=lambda uri: json.loads(contentMesh.cat(uri))
+    )
+
     assert seed_id, 'invoice.seed should be a real content id, not null'
     seed = invoice['flat'].get('seed')
     assert seed is not None, (

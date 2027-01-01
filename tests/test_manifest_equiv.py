@@ -8,6 +8,7 @@ from cats.network.cas import (
     assert_directory_manifest_equiv,
     assert_stage_lineage_payload_equiv,
 )
+from cats.network.feedback import build_execution_bom
 
 
 def _store(bodies: dict):
@@ -110,3 +111,96 @@ def test_stage_lineage_payload_equiv_bad_pointer_raises():
         assert_stage_lineage_payload_equiv(
             bom, http_get_json=_store(bodies)
         )
+
+
+def _named_bom(**overrides):
+    ids = dict(
+        input_data='in',
+        ingress_data='a',
+        integration_data='b',
+        data='c',
+        structure_as_executed='s',
+    )
+    ids.update(overrides)
+    kwargs = {}
+    for stem, cid in ids.items():
+        if cid:
+            kwargs[f'{stem}_id'] = cid
+            kwargs[f'{stem}_uri'] = f'http://n/ldp/cas/{cid}'
+    return build_execution_bom(log_id='log1', invoice_id='inv1', **kwargs)
+
+
+def _named_store():
+    same = _manifest({'f.csv': 'ni:///sha-256;1111'})
+    return _store({
+        'http://n/ldp/cas/in': same,
+        'http://n/ldp/cas/a': same,
+        'http://n/ldp/cas/x': _manifest({'f.csv': 'ni:///sha-256;9999'}),
+    })
+
+
+def _repoint(entity, target):
+    entity['prov:wasDerivedFrom'] = {'@id': target}
+    entity['prov:wasGeneratedBy']['prov:used'] = {'@id': target}
+
+
+def test_named_stage_lineage_ignores_order():
+    bom = _named_bom()
+    bom['stageLineage'].reverse()
+    assert_stage_lineage_payload_equiv(bom, http_get_json=_named_store())
+
+
+def test_named_stage_lineage_without_input_or_ingress():
+    # Positionally, the first derived entry here would be compared to its source.
+    assert_stage_lineage_payload_equiv(
+        _named_bom(input_data=None), http_get_json=_store({})
+    )
+    assert_stage_lineage_payload_equiv(
+        _named_bom(ingress_data=None), http_get_json=_store({})
+    )
+
+
+def test_named_stage_lineage_ingress_mismatch_raises():
+    with pytest.raises(AssertionError, match='content mismatch'):
+        assert_stage_lineage_payload_equiv(
+            _named_bom(input_data='x'), http_get_json=_named_store()
+        )
+
+
+def test_named_stage_lineage_bad_pointer_raises():
+    # Same content under another stage is still the wrong pointer.
+    bom = _named_bom(integration_data='a')
+    _repoint(bom['stageLineage'][2], '#ingressData')
+    with pytest.raises(AssertionError, match='#egressData wasDerivedFrom'):
+        assert_stage_lineage_payload_equiv(bom, http_get_json=_named_store())
+
+
+def test_named_stage_lineage_malformed_entries_raise():
+    def check(bom, match):
+        with pytest.raises(AssertionError, match=match):
+            assert_stage_lineage_payload_equiv(bom, http_get_json=_named_store())
+
+    bom = _named_bom()
+    _repoint(bom['stageLineage'][3], '#egressData')
+    check(bom, '#structureAsExecuted wasDerivedFrom')
+
+    bom = _named_bom()
+    del bom['stageLineage'][2]['prov:wasDerivedFrom']
+    del bom['stageLineage'][2]['prov:wasGeneratedBy']['prov:used']
+    check(bom, '#egressData wasDerivedFrom None')
+
+    bom = _named_bom()
+    bom['stageLineage'][2]['prov:wasGeneratedBy']['prov:used'] = {'@id': '#ingressData'}
+    check(bom, '#egress used')
+
+    bom = _named_bom()
+    bom['stageLineage'][2]['prov:wasGeneratedBy']['@id'] = '#executorRun'
+    check(bom, 'wasGeneratedBy')
+
+    bom = _named_bom()
+    bom['stageLineage'].append(bom['stageLineage'][0])
+    check(bom, 'repeats #ingressData')
+
+    bom = _named_bom()
+    bom['stageLineage'].append({'@id': 'http://n/ldp/cas/z'})
+    check(bom, 'not a known stage')

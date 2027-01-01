@@ -139,7 +139,8 @@ def test_envelope_prefers_uri_id(tmp_path, monkeypatch):
     assert bom['invoice_uri'] == inv_uri
     assert 'invoice_cid' not in bom
     assert 'log_cid' not in bom
-    assert bom['stageLineage'][-1]['@id'] == data_uri
+    assert bom['stageLineage'][-1]['@id'] == '#egressData'
+    assert bom['stageLineage'][-1]['prov:specializationOf'] == {'@id': data_uri}
     assert bom['stageLineage'][-1]['contentId'] == to_ni('b' * 64)
     signed = sign_execution_bom(bom, cats_home=str(tmp_path))
     verify_execution_bom(signed)

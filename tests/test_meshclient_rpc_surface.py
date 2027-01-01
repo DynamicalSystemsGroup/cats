@@ -219,6 +219,7 @@ def test_cat_submit_uses_requests(monkeypatch, tmp_path, capsys):
     assert 'POST http://127.0.0.1:5000/cat/node/init' in captured
     assert 'done in' in captured
     assert '200' in captured
+    assert 'Service Lifecycle Management (SLM):' not in captured
 
 
 def test_cat_submit_prints_the_stored_invoice(monkeypatch, tmp_path, capsys):
@@ -279,6 +280,80 @@ def test_cat_submit_prints_the_stored_invoice(monkeypatch, tmp_path, capsys):
     assert "'@type': 'prov:Entity'" in captured
     assert "'prov': 'http://www.w3.org/ns/prov#'" in captured
     assert "'data_uri': 'http://127.0.0.1:5000/ldp/cas/data'" in captured
+    assert "'signature': None" in captured
+
+
+def test_cat_submit_ends_with_compact_bom_view(monkeypatch, tmp_path, capsys):
+    """catSubmit prints the compact SLM view last and returns the full response."""
+    import ast
+    from copy import deepcopy
+
+    from cats.network.cas.digest import from_ni
+
+    base = 'http://127.0.0.1:5000'
+    store = CasHttpStore(str(tmp_path))
+    order_id = store.put(
+        json.dumps({'endpoint': f'{base}/cat/node/init'}).encode('utf-8')
+    )
+    invoice_id = store.put(json.dumps({'data_uri': f'{base}/d'}).encode('utf-8'))
+    invoice_uri = f'{base}/ldp/invoices/{from_ni(invoice_id)}'
+    response = {
+        'bom': {
+            '@type': ['prov:Entity', 'prov:Bundle', 'cats:ExecutionBom'],
+            'invoice_uri': invoice_uri,
+            'log_uri': f'{base}/ldp/cas/log',
+            'node_did': 'did:key:z6Mk',
+            'stageLineage': [{'@id': f'{base}/d'}],
+            'proof': {'type': 'DataIntegrityProof', 'proofValue': 'zSig'},
+        },
+        'content_id': 'bom-id',
+        'bom_ldp_uri': f'{base}/ldp/boms/bom',
+        'bom_solid_uri': None,
+    }
+    client = ContentMesh(ipfsClient=None, CATS_HOME=str(tmp_path))
+    monkeypatch.setattr(client, 'ensure_bootstrap_content_store', lambda: None)
+
+    class _Resp:
+        status_code = 200
+        ok = True
+        content = b'{}'
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return deepcopy(response)
+
+    monkeypatch.setattr(
+        content_mesh_mod.requests, 'post', lambda *args, **kwargs: _Resp()
+    )
+    out = client.catSubmit({
+        'content_id': order_id,
+        'order_uri': f'{base}/ldp/orders/{from_ni(order_id)}',
+    })
+    assert 'curl -X POST' in out.pop('POST')
+    assert out == response
+
+    captured = capsys.readouterr().out
+    header = (
+        'Service Lifecycle Management (SLM):\n'
+        ' -    Class: ExecutionBom\n'
+        ' -   Format: Service BOM (as-maintained BOM)\n'
+        ' - Ontology: prov:Bundle\n'
+    )
+    assert (
+        captured.index('Manufacturing Execution System (MES):')
+        < captured.index('Enterprise Resource Planning (ERP):')
+        < captured.index(header)
+    )
+    view = ast.literal_eval(captured.split(header, 1)[1].strip())
+    assert list(view.items()) == [
+        ('bom_ldp_uri', f'{base}/ldp/boms/bom'),
+        ('invoice_uri', invoice_uri),
+        ('log_uri', f'{base}/ldp/cas/log'),
+        ('node_did', 'did:key:z6Mk'),
+        ('signature', 'zSig'),
+    ]
 
 
 def test_flatten_bom_returns_inspect_tree_without_mutating_response():

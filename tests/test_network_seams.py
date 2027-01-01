@@ -20,7 +20,7 @@ def test_build_execution_bom_includes_node_did_and_uri_keys():
     assert 'invoice_cid' not in bom
     assert 'log_cid' not in bom
     assert bom['node_did'] == 'did:key:zTest'
-    assert bom['@type'] == ['prov:Entity', 'cats:ExecutionBom']
+    assert bom['@type'] == ['prov:Entity', 'prov:Bundle', 'cats:ExecutionBom']
     assert bom['@context'][0] == 'https://www.w3.org/ns/prov#'
     ctx_terms = bom['@context'][1]
     assert 'invoice_uri' in ctx_terms
@@ -30,7 +30,8 @@ def test_build_execution_bom_includes_node_did_and_uri_keys():
     assert bom['prov:wasAttributedTo'] == {'@id': 'did:key:zTest'}
     assert bom['prov:wasGeneratedBy']['@type'] == 'prov:Activity'
     assert bom['prov:wasGeneratedBy']['@id'] == '#executorRun'
-    assert bom['prov:wasGeneratedBy']['prov:used'] == {'@id': 'ipfs://inv'}
+    assert 'prov:used' not in bom['prov:wasGeneratedBy']
+    assert bom['prov:wasGeneratedBy']['prov:generated'] == {'@id': 'ipfs://inv'}
     assert 'plant_snapshot_cid' not in bom
     assert 'infrastructure_snapshot_cid' not in bom
     assert 'node_uri' not in bom

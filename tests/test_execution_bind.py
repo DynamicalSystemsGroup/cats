@@ -1,4 +1,4 @@
-"""BOM prov:used execution bind — Order then output Invoice."""
+"""BOM execution bind — used Order then generated output Invoice."""
 from __future__ import annotations
 
 import pytest
@@ -36,6 +36,8 @@ def test_execution_bind_ok_identity_and_payload():
         expected_order=order,
         expected_invoice=invoice,
     )
+    activity = bom['prov:wasGeneratedBy']
+    assert bind == [activity['prov:used'], activity['prov:generated']]
     assert bind[0]['@id'] == order_uri
     assert bind[1]['@id'] == invoice_uri
 
@@ -73,8 +75,34 @@ def test_execution_bind_ipfs_id_agrees_via_content_id():
     )
 
 
-def test_execution_bind_single_used_raises():
+def test_execution_bind_missing_order_raises():
     bom = build_execution_bom(log_id='log1', invoice_id='inv1')
+    with pytest.raises(AssertionError, match='needs an Order in prov:used'):
+        assert_execution_bind(
+            bom,
+            order_uri='http://n/ldp/cas/ord1',
+            invoice_uri='http://n/ldp/cas/inv1',
+        )
+
+
+def test_execution_bind_invoice_mismatch_raises():
+    bom = build_execution_bom(
+        log_id='log1',
+        invoice_id='inv1',
+        order_id='ord1',
+        invoice_uri='http://n/ldp/cas/inv1',
+        order_uri='http://n/ldp/cas/ord1',
+    )
+    with pytest.raises(AssertionError, match='output Invoice token'):
+        assert_execution_bind(
+            bom,
+            order_uri='http://n/ldp/cas/ord1',
+            invoice_uri='http://n/ldp/cas/other',
+        )
+
+
+def test_execution_bind_legacy_single_used_raises():
+    bom = {'prov:wasGeneratedBy': {'prov:used': {'@id': 'ipfs://inv1'}}}
     with pytest.raises(AssertionError, match='Order then Invoice'):
         assert_execution_bind(
             bom,

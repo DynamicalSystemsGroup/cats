@@ -289,3 +289,95 @@ def test_rtm_not_on_network_or_factory():
     assert not offenders, 'Factory/Executor must not import rtm:\n' + '\n'.join(
         offenders
     )
+
+
+def _stage_bom(invoice_id='inv1'):
+    kwargs = {}
+    for stem, cid in (
+        ('input_data', 'in'),
+        ('ingress_data', 'a'),
+        ('integration_data', 'same'),
+        ('data', 'same'),
+        ('structure_as_executed', 's'),
+    ):
+        kwargs[f'{stem}_id'] = cid
+        kwargs[f'{stem}_uri'] = f'http://n/ldp/cas/{cid}'
+    return build_execution_bom(log_id='log1', invoice_id=invoice_id, **kwargs)
+
+
+def test_rtm_named_stages_keep_links_per_run():
+    rdflib = pytest.importorskip('rdflib')
+    pytest.importorskip('pyshacl')
+    from cats.network.bom.rtm import (
+        CFL_STEPS,
+        GRAPH_IRIS,
+        interrogate,
+        load_rtm,
+        validate_named,
+    )
+
+    U = rdflib.URIRef
+    prov = rdflib.Namespace('http://www.w3.org/ns/prov#')
+
+    def graph_for(bom):
+        dataset = load_rtm(bom=bom)
+        return dataset, dataset.graph(U(GRAPH_IRIS['plan-execution']))
+
+    def find(graph, fragment):
+        return next(s for s in set(graph.subjects()) if str(s).endswith(fragment))
+
+    bom = _stage_bom()
+    dataset, graph = graph_for(bom)
+    run = find(graph, '#executorRun')
+    integration = find(graph, '#integrationData')
+    egress = find(graph, '#egressData')
+    activity = find(graph, '#egress')
+    same = U('http://n/ldp/cas/same')
+
+    assert (egress, prov.specializationOf, same) in graph
+    assert (integration, prov.specializationOf, same) in graph
+    assert (egress, prov.wasDerivedFrom, integration) in graph
+    assert (egress, prov.wasGeneratedBy, activity) in graph
+    assert (activity, prov.used, integration) in graph
+    assert (activity, U('http://purl.org/dc/terms/isPartOf'), run) in graph
+    assert (
+        find(graph, '#ingressData'), prov.wasDerivedFrom, U('http://n/ldp/cas/in')
+    ) in graph
+    assert (
+        find(graph, '#integration'),
+        U('http://purl.org/net/p-plan#correspondsToStep'),
+        U('urn:cats:rtm:step:hotF'),
+    ) in graph
+
+    for shape in ('provenance', 'plan_instantiation'):
+        result = validate_named(dataset, shape)
+        assert result['conforms'], result['text']
+    assert interrogate.rerun(bom, dataset) == list(CFL_STEPS)
+
+    _, other = graph_for(_stage_bom('inv2'))
+    assert find(other, '#egressData') != egress
+    _, again = graph_for({**bom, 'proof': {'proofValue': 'z'}})
+    assert find(again, '#egressData') == egress
+
+
+def test_rtm_positional_stages_still_load():
+    rdflib = pytest.importorskip('rdflib')
+    from cats.network.bom.rtm import GRAPH_IRIS, load_rtm
+
+    U = rdflib.URIRef
+    run = U(GRAPH_IRIS['plan-execution'] + '#executorRun')
+    bom = {
+        'prov:wasGeneratedBy': {'@id': '#executorRun', '@type': 'prov:Activity'},
+        'stageLineage': [
+            {
+                '@id': 'http://n/ldp/cas/a',
+                'prov:wasGeneratedBy': {'@id': '#executorRun'},
+                'prov:wasDerivedFrom': {'@id': 'http://n/ldp/cas/in'},
+            }
+        ],
+    }
+    graph = load_rtm(bom=bom).graph(U(GRAPH_IRIS['plan-execution']))
+    prov = 'http://www.w3.org/ns/prov#'
+    entity = U('http://n/ldp/cas/a')
+    assert (entity, U(prov + 'wasGeneratedBy'), run) in graph
+    assert (entity, U(prov + 'wasDerivedFrom'), U('http://n/ldp/cas/in')) in graph
