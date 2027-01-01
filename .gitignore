@@ -53,3 +53,27 @@ data/input/structure/.host-ipfs-daemon.log
 # local artifacts
 local_artifacts/
 docs/TODO.md
+
+# Flexo MMS CAT Order: fetched SysML v2 source and runtime credential state
+data/inputs/flexo-mms/.cache/
+data/inputs/flexo-mms/.local/
+
+# Transplanted CAT input written by sysmlv2_aot_transpiler
+data/inputs/airplane/
+
+# Temporary: to be reincluded later
+
+## Empirical Software Engineering, 
+forward/ESE/
+
+## Flexo MMS CAT Order: fetched SysML v2 source and runtime credential state
+data/inputs/flexo-mms/
+
+## SysML v2 AOT transpiler
+cats/sysml_builder.py
+cats/sysml_builder_test.py
+utils/sysmlv2_aot_transpiler
+utils/data_uri_output_frame.py
+tests/test_airplane_fleet.py
+tests/test_airplane_lot.py
+tests/test_airplane_workers.py
