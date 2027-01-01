@@ -42,22 +42,22 @@ def _fail(stderr='boom'):
 def test_plant_context_from_terraform_outputs():
     """PlantContext.from_terraform_outputs maps plant_* TF output keys."""
     outputs = {
-        'plant_kind_cluster_name': 'cats',
-        'plant_kubeconfig_context': 'kind-cats',
+        'plant_kind_cluster_name': 'iris',
+        'plant_kubeconfig_context': 'kind-iris',
         'plant_ray_release_name': 'raycluster',
         'plant_ray_dashboard_address': 'http://127.0.0.1:8265',
     }
     ctx = plant_utils.PlantContext.from_terraform_outputs(outputs.get)
     assert ctx.job_endpoint == 'http://127.0.0.1:8265'
-    assert ctx.kind_cluster_name == 'cats'
+    assert ctx.kind_cluster_name == 'iris'
     assert ctx.ray_dashboard_address == 'http://127.0.0.1:8265'
 
 
 def test_plant_context_job_endpoint_none_when_empty():
     """Empty dashboard address yields job_endpoint None."""
     outputs = {
-        'plant_kind_cluster_name': 'cats',
-        'plant_kubeconfig_context': 'kind-cats',
+        'plant_kind_cluster_name': 'iris',
+        'plant_kubeconfig_context': 'kind-iris',
         'plant_ray_release_name': 'raycluster',
         'plant_ray_dashboard_address': '',
     }
@@ -70,15 +70,15 @@ def test_plant_context_snapshot_shape():
     """PlantContext.snapshot records cluster fields without credentials."""
     ctx = plant_utils.PlantContext(
         job_endpoint='http://127.0.0.1:8265',
-        kind_cluster_name='cats',
-        kubeconfig_context='kind-cats',
+        kind_cluster_name='iris',
+        kubeconfig_context='kind-iris',
         ray_release_name='raycluster',
         ray_dashboard_address='http://127.0.0.1:8265',
     )
     snap = ctx.snapshot(rebuilt=False, applied_structure_id='QmTest')
     assert snap == {
-        'kind_cluster_name': 'cats',
-        'kubeconfig_context': 'kind-cats',
+        'kind_cluster_name': 'iris',
+        'kubeconfig_context': 'kind-iris',
         'ray_release_name': 'raycluster',
         'ray_dashboard_address': 'http://127.0.0.1:8265',
         'applied_structure_id': 'QmTest',
@@ -96,7 +96,7 @@ def test_load_plant_utils_from_structure_home():
 
 def test_plant_kind_resource_addresses_live_in_utils():
     """This Ray/KubeRay Plant's TF addresses are Order-submitted, not executor."""
-    assert plant_utils._KIND_CLUSTER_NAME == 'cats'
+    assert plant_utils._KIND_CLUSTER_NAME == 'iris'
     assert plant_utils._KIND_CLUSTER_RESOURCE == 'module.plant.kind_cluster.default'
     assert 'module.plant.helm_release.ray-cluster' in plant_utils._KIND_DEPENDENT_RESOURCES
     assert (
@@ -131,15 +131,15 @@ def test_kind_control_plane_running_requires_true():
         '_subproc_run',
         return_value=_ok(stdout='true\n'),
     ):
-        assert plant_utils._kind_control_plane_running('cats') is True
+        assert plant_utils._kind_control_plane_running('iris') is True
     with patch.object(
         plant_utils,
         '_subproc_run',
         return_value=_ok(stdout='false\n'),
     ):
-        assert plant_utils._kind_control_plane_running('cats') is False
+        assert plant_utils._kind_control_plane_running('iris') is False
     with patch.object(plant_utils, '_subproc_run', return_value=_fail()):
-        assert plant_utils._kind_control_plane_running('cats') is False
+        assert plant_utils._kind_control_plane_running('iris') is False
 
 
 def test_cleanup_stale_kind_cluster_state_heals_stopped_control_plane(tmp_path):
@@ -149,8 +149,8 @@ def test_cleanup_stale_kind_cluster_state_heals_stopped_control_plane(tmp_path):
     def fake_run(cmd, cwd=None):
         calls.append(cmd)
         if cmd == 'kind get clusters':
-            return _ok(stdout='cats\n')
-        if 'docker inspect' in cmd and 'cats-control-plane' in cmd:
+            return _ok(stdout='iris\n')
+        if 'docker inspect' in cmd and 'iris-control-plane' in cmd:
             return _ok(stdout='false\n')
         if cmd.startswith('kind delete cluster'):
             return _ok(stdout='Deleted cluster\n')
@@ -168,7 +168,7 @@ def test_cleanup_stale_kind_cluster_state_heals_stopped_control_plane(tmp_path):
     with patch.object(plant_utils, '_subproc_run', side_effect=fake_run):
         plant_utils.cleanup_stale_kind_cluster_state(str(tmp_path), 'terraform')
 
-    assert any(c.startswith('kind delete cluster --name cats') for c in calls)
+    assert any(c.startswith('kind delete cluster --name iris') for c in calls)
     assert any('state rm' in c and 'module.plant.kind_cluster.default' in c for c in calls)
 
 
@@ -179,7 +179,7 @@ def test_cleanup_stale_kind_cluster_state_skips_usable_cluster(tmp_path):
     def fake_run(cmd, cwd=None):
         calls.append(cmd)
         if cmd == 'kind get clusters':
-            return _ok(stdout='cats\n')
+            return _ok(stdout='iris\n')
         if 'docker inspect' in cmd:
             return _ok(stdout='true\n')
         if cmd.endswith('state list'):
@@ -200,7 +200,7 @@ def test_cleanup_orphan_kind_cluster_ignores_stopped_listing(tmp_path):
     def fake_run(cmd, cwd=None):
         calls.append(cmd)
         if cmd == 'kind get clusters':
-            return _ok(stdout='cats\n')
+            return _ok(stdout='iris\n')
         if 'docker inspect' in cmd:
             return _ok(stdout='false\n')
         return _fail(f'unexpected: {cmd}')

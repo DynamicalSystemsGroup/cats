@@ -295,8 +295,8 @@ def _structure(calls):
 
 
 _HANDOFF = {
-    'plant_kind_cluster_name': 'cats',
-    'plant_kubeconfig_context': 'kind-cats',
+    'plant_kind_cluster_name': 'iris',
+    'plant_kubeconfig_context': 'kind-iris',
     'plant_ray_release_name': 'raycluster',
     'plant_ray_dashboard_address': 'http://127.0.0.1:8265',
     'infrastructure_minio_scratch_endpoint_host': 'http://127.0.0.1:9000',

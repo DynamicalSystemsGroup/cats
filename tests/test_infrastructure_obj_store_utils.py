@@ -39,10 +39,17 @@ DURABLE_COMPOSE = (
     REPO_ROOT
     / 'data'
     / 'inputs'
-    / 'iris'
     / 'structure'
     / 'infrastructure'
     / 'minio_durable_compose.yaml'
+)
+SHARED_MAIN_TF = (
+    REPO_ROOT
+    / 'data'
+    / 'inputs'
+    / 'structure'
+    / 'infrastructure'
+    / 'main.tf'
 )
 
 
@@ -347,16 +354,19 @@ def test_scratch_destroy_does_not_wipe_durable_volume():
     scratch_yaml = SCRATCH_COMPOSE.read_text(encoding='utf-8')
     durable_yaml = DURABLE_COMPOSE.read_text(encoding='utf-8')
     main_tf = INFRA_MAIN_TF.read_text(encoding='utf-8')
+    shared_tf = SHARED_MAIN_TF.read_text(encoding='utf-8')
 
     assert 'structure_minio_scratch_data' in scratch_yaml
     assert 'node_minio_durable_data' not in scratch_yaml
     assert 'node_minio_durable_data' in durable_yaml
-    assert 'minio_durable_compose' in main_tf
+    assert 'minio-durable' in durable_yaml
+    assert 'module "structure_shared_minio_durable"' in main_tf
+    assert 'minio_durable_compose.yaml' not in main_tf
     assert 'docker_compose_minio_scratch' in main_tf
+    assert 'docker_compose_minio_durable' in shared_tf
 
-    scratch_resource = main_tf.split('docker_compose_minio_durable')[0]
-    durable_resource = main_tf.split('docker_compose_minio_durable', 1)[1]
-    assert 'docker_compose_minio_scratch' in scratch_resource
+    scratch_resource = main_tf.split('docker_compose_minio_scratch', 1)[1]
+    durable_resource = shared_tf.split('docker_compose_minio_durable', 1)[1]
     assert 'down -v' in scratch_resource
     assert 'down -v' not in durable_resource
     # Durable delete lifecycle is a no-op (`true`), not compose down.

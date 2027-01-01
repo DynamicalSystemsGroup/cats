@@ -143,8 +143,8 @@ def test_plant_port_from_context_and_passthrough():
     pu = _load(PLANT_UTILS, 'plant_plant_utils_ports')
     ctx = pu.PlantContext(
         job_endpoint='http://127.0.0.1:8265',
-        kind_cluster_name='cats',
-        kubeconfig_context='kind-cats',
+        kind_cluster_name='iris',
+        kubeconfig_context='kind-iris',
         ray_release_name='raycluster',
         ray_dashboard_address='http://127.0.0.1:8265',
     )

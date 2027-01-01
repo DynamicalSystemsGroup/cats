@@ -62,7 +62,7 @@ def test_heal_skipped_without_kubectl(monkeypatch):
         lambda name: None,
     )
     assert heal_live_ray_head(
-        kube_context='kind-cats',
+        kube_context='kind-iris',
         job_endpoint=None,
     ) == {'skipped': 'kubectl not on PATH'}
 
@@ -89,7 +89,7 @@ def test_heal_skips_roll_when_head_already_4g(monkeypatch):
         'cats.executor.structure.ray_heal._kubectl',
         fake_kubectl,
     )
-    out = heal_live_ray_head(kube_context='kind-cats', job_endpoint=None)
+    out = heal_live_ray_head(kube_context='kind-iris', job_endpoint=None)
     assert out['rolled'] is False
     assert out['memory'] == '4G'
 
@@ -166,7 +166,7 @@ def test_heal_applies_and_rolls_3g_head(monkeypatch):
         fake_kubectl,
     )
     monkeypatch.setattr('cats.executor.structure.ray_heal.time.sleep', lambda s: None)
-    out = heal_live_ray_head(kube_context='kind-cats', job_endpoint=None)
+    out = heal_live_ray_head(kube_context='kind-iris', job_endpoint=None)
     assert out == {
         'patched': True,
         'rolled': True,
