@@ -13,6 +13,9 @@ cluster is still one Node’s disk, claimed by Kubernetes.
 
 Scale the parts that grow onto stores that match their plane. Keep `ni:`
 equality, HTTP `*_uri` fetch, signed ExecutionBoms, and sha256 verify.
+An ExecutionBom is the final output of an Order submission and plays the
+[Service BOM (as-maintained) role](../provenance/BOM.md#the-cat-bom-as-the-slm-service-bom)
+owned by Service Lifecycle Management (SLM).
 
 ## Recommended storage types
 
@@ -24,6 +27,7 @@ equality, HTTP `*_uri` fetch, signed ExecutionBoms, and sha256 verify.
 | Registry / discovery | **RDF/SPARQL store** | Oxigraph on each Node | Node, then federated |
 | Mesh lookup | **Federated SPARQL** | SPARQL 1.1 `SERVICE` across Node endpoints | Mesh |
 | Announce | **LDN** inbox | Existing Solid / LDN path | Mesh |
+| Peer content exchange (later) | **Peer-to-peer content network** | IPFS (Kubo), interoperating with Solid | Mesh |
 | DID signing key | **Secret** | Local file `0600`, or Kubernetes Secret | Node |
 | Entity Relationship tables | **Object store** | Existing durable MinIO | Node |
 | Ray job landing | **Object store** | Existing scratch MinIO | Structure |
@@ -120,6 +124,32 @@ Jena / Fuseki remains a later option when the Flexo / SHACL JVM stack is
 the query host. Oxigraph is the lighter first SPARQL store beside the
 Python Node.
 
+## IPFS and Solid interoperability
+
+The intent is for IPFS to eventually interoperate with Solid. This is later
+work. Today host Kubo is optional operator tooling and legacy CIDs fail
+closed ([`IPFS.md`](./IPFS.md)).
+
+Solid and IPFS cover different needs on a mesh. Solid gives signed BOMs
+stable HTTP URIs, WebID identity, and WAC access control. IPFS lets peers
+exchange content-addressed bytes without depending on the Node that wrote
+them. Interoperating would let a peer find a BOM through Solid and fetch the
+content it cites over IPFS.
+
+The expected shape, which is still open to design:
+
+| Concern | Direction |
+|---------|-----------|
+| Roles | Solid stays the control plane. IPFS is an additional way to carry data-plane bytes. |
+| Identity | `ni:` stays the address of record. A CID is an alternate locator for the same bytes, recorded beside the HTTP `*_uri`. |
+| Linking | A BOM published on Solid leads to content held on IPFS through those locators. |
+| Verification | Bytes fetched over IPFS pass the same sha256 check in AddressStore. |
+| Access | IPFS content is readable by anyone who has its CID, so only content meant to be public goes there. Access-controlled content stays behind Solid WAC. |
+
+Until then, `make node-status` keeps probing Kubo. When Kubo is down it
+prints `content_store=not_ready` with a warning, and the exit code depends
+only on Flask ([`NodeLifeCycle.md`](../guide/NodeLifeCycle.md#status)).
+
 ## Stores to keep in their current jobs
 
 - **Kind + KubeRay** — Plant workers. Kind can host PersistentVolumes; the
@@ -136,12 +166,14 @@ Python Node.
 2. Turn on Solid for BOM publish ([`SOLID.md`](../provenance/SOLID.md)).
 3. Project the registry into Oxigraph and add SPARQL on one Node.
 4. Federate SPARQL across Nodes, after §6g / §6h-style index exchange.
+5. Add [IPFS and Solid interoperability](#ipfs-and-solid-interoperability).
 
 ## Related docs
 
 - [`STORAGE.md`](./STORAGE.md) — landed content-store, scratch, and durable Entity Relationship facets
 - [`MinIO.md`](./MinIO.md) — operate scratch and durable MinIO
 - [`SOLID.md`](../provenance/SOLID.md) — Solid dual-write, WAC, LDN
+- [`IPFS.md`](./IPFS.md) — optional host Kubo today
 - [`BomRegistry.md`](../provenance/BomRegistry.md) — Node-local BOM query index
 - [`W3C.md`](../provenance/W3C.md) — provenance planes, CAS-over-HTTP, mesh federation
 - [`BOM.md`](../provenance/BOM.md) — signed ExecutionBom and HTTP locators

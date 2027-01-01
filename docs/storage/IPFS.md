@@ -65,8 +65,10 @@ make node-status            # flask=up|down + content_store=ready|not_ready
 uv run python -m cats.node ensure
 ```
 
-See [`NodeLifeCycle.md`](../guide/NodeLifeCycle.md). Node `status` exits 0 only when Flask is up **and**
-ContentStore reports ready (useful when you still run Kubo for tooling).
+See [`NodeLifeCycle.md`](../guide/NodeLifeCycle.md). Node `status` exits 0 when Flask is up and only warns
+when ContentStore is not ready. To gate on Kubo itself, use the `content_store_utils.py status` command
+above, which exits 1 when Kubo is down. IPFS is intended to interoperate with Solid later
+([`SCALABLE.md`](./SCALABLE.md#ipfs-and-solid-interoperability)).
 
 #### Manual start (optional)
 

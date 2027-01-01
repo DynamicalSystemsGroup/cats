@@ -83,7 +83,10 @@ make node-start
   and CAS-over-HTTP data plane (Solid dual-write is separate — see [`SOLID.md`](../provenance/SOLID.md);
   registry: [`BomRegistry.md`](../provenance/BomRegistry.md); storage: [`STORAGE.md`](../storage/STORAGE.md)):
   - `GET /ldp/boms/` — Basic Container listing published BOM URIs
-  - `GET /ldp/boms/<content_id>` — signed ExecutionBom JSON-LD (publish via `Runtime.execute` only; HTTP PUT → 405)
+  - `GET /ldp/boms/<content_id>` — signed ExecutionBom JSON-LD (publish via `Runtime.execute` only; HTTP PUT → 405).
+    The ExecutionBom is the final output of an Order submission and plays the
+    [Service BOM (as-maintained) role](../provenance/BOM.md#the-cat-bom-as-the-slm-service-bom)
+    owned by Service Lifecycle Management (SLM).
   - `GET /ldp/registry/` — BOM registry container (Node-local index)
   - `GET /ldp/registry/boms/<content_id>` — registry record JSON (`project_record`; no `*_cid`); PUT → 405
   - `GET /ldp/registry/by-data/<data>` — `{content_id, bom_ids: [...]}`
@@ -107,9 +110,12 @@ flask=up|down
 content_store=ready|not_ready
 ```
 
-Exit `0` only when Flask is listening **and** ContentStore is ready; otherwise `1`.
+Exit `0` when Flask is listening; otherwise `1`. `content_store=not_ready` adds a
+warning and leaves the exit code unchanged, because Kubo is optional for CAS-only
+Orders. The probe stays because IPFS is intended to interoperate with Solid later
+([`SCALABLE.md`](../storage/SCALABLE.md#ipfs-and-solid-interoperability)).
 
-Content-store-only status (API up/down, no Flask check):
+Content-store-only status (API up/down, no Flask check; exits `1` when Kubo is down):
 
 ```bash
 uv run python data/inputs/structure/infrastructure/content_store_utils.py status
