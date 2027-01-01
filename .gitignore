@@ -77,3 +77,6 @@ utils/data_uri_output_frame.py
 tests/test_airplane_fleet.py
 tests/test_airplane_lot.py
 tests/test_airplane_workers.py
+
+## Scalable CAT CACHE documentation
+docs/storage/SCALABLE.md
