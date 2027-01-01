@@ -88,6 +88,8 @@ def inspect_helpers():
     from cats.network.cas import (
         assert_directory_manifest_equiv,
         assert_stage_lineage_payload_equiv,
+        stage_content_uri,
+        stage_lineage,
     )
     from cats.network.node_http import _node_base_url
     from cats.network.registry import (
@@ -162,6 +164,8 @@ def inspect_helpers():
         http_get_json,
         ref_id,
         requests,
+        stage_content_uri,
+        stage_lineage,
     )
 
 
@@ -181,8 +185,8 @@ def cat0_inspection(mo):
 
     1. **Order** — compose a content-addressed Order from local Function, Structure, and input Invoice (`cat0_create_order`). First mint is out-of-band; the loop’s intended intake is “Order from a prior BOM,” which this run **enables** by indexing the result.
     2. **Factory → Executor** — `catSubmit` reconstitutes the Architectural Quantum (Function on Structure), executes, and **Invoices** staged output (`cat0_submit_order`). The HTTP envelope is a signed BOM of locators (`invoice_uri` / `log_uri` / `node_did` + Data Integrity), not the Invoice body (**no** top-level `invoice_uri` / `order_uri`).
-    3. **Runtime → BOM + registry** — the Node emits the signed ExecutionBom and indexes it so later CATs can find this run by data digest (`registry_index_parity`). Inspect dump is grouped `to_consume` / `index_shape` / `locator_http`. Index **write** is in scope; index **lineage compose** is not.
-    4. **Feedback inspect (locator-first)** — walk BOM → Invoice → Order (as-Code Function / Structure / input Invoice) and prove mesh.cat ≡ HTTP of cited slots (`cat0_bom`, `cat0_invoice`, `cat0_order`). `prov:used` is Order then generated Invoice (`cat0_execution_bind`). Data-plane hops are intra-run `stageLineage` (ingress ← input copy; later hops pointer-coherent). As-executed is **observation**, not a data hop (`cat0_stage3_*`).
+    3. **Runtime → BOM + registry** — the Node emits the signed ExecutionBom and indexes it so later CATs can find this run by data digest (`registry_index_parity`). The ExecutionBom (`prov:Bundle`) is the final output of an Order submission and plays the Service BOM (as-maintained) role owned by Service Lifecycle Management (SLM). Inspect dump is grouped `to_consume` / `index_shape` / `locator_http`. Index **write** is in scope; index **lineage compose** is not.
+    4. **Feedback inspect (locator-first)** — walk BOM → Invoice → Order (as-Code Function / Structure / input Invoice) and prove mesh.cat ≡ HTTP of cited slots (`cat0_bom`, `cat0_invoice`, `cat0_order`). `prov:used` is the Order and `prov:generated` is the output Invoice (`cat0_execution_bind`). Data-plane hops are intra-run `stageLineage` (ingress ← input copy; later hops pointer-coherent). As-executed is **observation**, not a data hop (`cat0_stage3_*`).
 
     Mesh client and registry (`mesh_client`) and inspect helpers (`inspect_helpers`) are bound **above**. Inspect helpers stay off the mint path so editing asserts does not remint. CAS-only Node client (`ContentMesh(ipfsClient=None)`). Node up (`make node-start` / `make node-up`). See [`DEMO.md`](../docs/DEMO.md). Same I/O as [`old_cats_demo.py`](old_cats_demo.py); CAT0 does **not** call `flatten_bom`.
 
@@ -196,7 +200,7 @@ def cat0_inspection(mo):
     | Response → registry → LDP BOM → Invoice → Order cohere; BOM mesh.cat ≡ HTTP (**data provenance**) | `cat0_bom` (`assert_control_plane_handoff_coherence`, `assert_bom_content_equiv`) |
     | Output Invoice `data` / `data_stages` / as-executed (**data provenance**); `seed` is Process replay dict (**process provenance**) | `cat0_invoice` |
     | Order Function / Structure slots (**process provenance**); nested input Invoice (**input data provenance**) | `cat0_order` |
-    | `prov:used` is Order then output Invoice; GET `@id` ≡ handoff bodies (**process provenance** then **data provenance**) | `cat0_execution_bind` (`cat0_used_order`, `cat0_generated_invoice` inspect) |
+    | `prov:used` is the Order and `prov:generated` is the output Invoice; GET `@id` ≡ handoff bodies (**process provenance** then **data provenance**) | `cat0_execution_bind` (`cat0_used_order`, `cat0_generated_invoice` inspect) |
     | `stageLineage` payload hops: URI-equal **or** directory-manifest `entries` equal (**intra-run data lineage**) | `cat0_stage_lineage_payload_equiv`; hops `cat0_stage0_ingress` … `cat0_stage2_egress` |
     | As-executed observation binds to Invoice SAE; Plant / InfraStructure slots hold (**data provenance** observation, not a data hop) | `cat0_stage3_structure_as_executed`, `cat0_stage3_plant_as_executed`, `cat0_stage3_infrastructure_as_executed` |
 
@@ -651,9 +655,9 @@ def _(mo):
     mo.md(r"""
     ### Inspect CAT0 Execution Provenance
 
-    **Data lineage (intra-run)** plus **provenance bind**. `stageLineage`: ingress ← input; integration ← ingress; data ← integration;
-    then `structure_as_executed` (not on the payload chain). `prov:used` is
-    Order then Invoice — **`assert_execution_bind`** (same helper as
+    **Data lineage (intra-run)** plus **provenance bind**. `stageLineage`: `#ingressData` ← input; `#integrationData` ← `#ingressData`;
+    `#egressData` ← `#integrationData`; `#structureAsExecuted` sits outside the payload chain. `prov:used` is
+    the Order and `prov:generated` is the Invoice — **`assert_execution_bind`** (same helper as
     `tests/test_execution_bind.py`): Order is **process provenance**, Invoice is **data provenance**.
 
     Payload hops use **`assert_directory_manifest_equiv`** /
@@ -669,9 +673,9 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    ##### Execution bind (`prov:used`)
+    ##### Execution bind (`prov:used` / `prov:generated`)
 
-    `assert_execution_bind`: `prov:used` is Order (**process provenance**) then output Invoice (**data provenance**). Identity
+    `assert_execution_bind`: `prov:used` is the Order (**process provenance**) and `prov:generated` is the output Invoice (**data provenance**). It returns `[order, invoice]` and also reads older BOMs that list both under `prov:used`. Identity
     is `contentId` or URI digest (`ldp/orders` vs `ldp/cas` OK). With
     `http_get_json`, GET each `@id` and require payload ≡ handoff Order / Invoice
     (pointer reachability). Inspect cells below fetch those bodies through the
@@ -701,7 +705,7 @@ def cat0_execution_bind(
 
 @app.cell
 def cat0_generated_invoice(execution_bind, requests):
-    # prov:used[1] is the output Invoice (payload ≡ handoff already asserted).
+    # execution_bind[1] is the prov:generated output Invoice (payload ≡ handoff already asserted).
     invoice_url = execution_bind[1]["@id"]
     invoice_resp = requests.get(invoice_url, timeout=60)
     invoice_resp.raise_for_status()
@@ -712,7 +716,7 @@ def cat0_generated_invoice(execution_bind, requests):
 
 @app.cell
 def cat0_used_order(execution_bind, requests):
-    # prov:used[0] is the Order (payload ≡ handoff already asserted).
+    # execution_bind[0] is the prov:used Order (payload ≡ handoff already asserted).
     order_url = execution_bind[0]["@id"]
     order_resp = requests.get(order_url, timeout=60)
     order_resp.raise_for_status()
@@ -726,13 +730,16 @@ def _(mo):
     mo.md(r"""
     ##### Stage lineage payload hops (pointer coherence)
 
-    **Intra-run data lineage** (not cross-CAT). `assert_stage_lineage_payload_equiv` walks BOM `stageLineage` entities that
-    have `prov:wasDerivedFrom`:
+    **Intra-run data lineage** (not cross-CAT). Each `stageLineage` entry has its own `@id`
+    and names the activity that generated it. `prov:specializationOf` points at its content,
+    so two stages with identical bytes stay distinct. `stage_lineage(bom)` looks entries up by
+    name and resolves that content. `assert_stage_lineage_payload_equiv` checks:
 
-    - **Ingress ← input** (first hop): stage `@id` ≡ derived-from `@id` (copy).
-    - **Later payload hops**: derived-from `@id` ≡ previous stage `@id` — PROV
-      pointer coherence, not transform output ≡ input.
-    - Skips entities without `wasDerivedFrom` (e.g. `structure_as_executed`).
+    - **`#ingressData` ← input**: its content ≡ the input data (copy).
+    - **`#integrationData` ← `#ingressData`** and **`#egressData` ← `#integrationData`**:
+      `prov:wasDerivedFrom` names the prior stage, and the generating activity used it.
+      Transform output may differ from input.
+    - **`#structureAsExecuted`** has no derivation.
 
     Same helper as `tests/test_manifest_equiv.py`. Match is URI-equal **or**
     directory-manifest `entries` equal — distinct from mesh≡HTTP `content_equiv`
@@ -758,11 +765,12 @@ def cat0_stage0_ingress(
     cat0_bom,
     http_get_json,
     requests,
+    stage_lineage,
 ):
-    # stageLineage[0]: ingress_data ← input Invoice data
-    ingress_stage = cat0_bom["stageLineage"][0]
-    ingress_uri = ingress_stage["@id"]
-    input_data_uri = ingress_stage["prov:wasDerivedFrom"]["@id"]
+    # `#ingressData`: ingress_data ← input Invoice data
+    ingress_stage = stage_lineage(cat0_bom)["ingress"]
+    ingress_uri = ingress_stage.content_uri
+    input_data_uri = ingress_stage.derived_from_uri
 
     ingressed_resp = requests.get(ingress_uri, timeout=60)
     ingressed_resp.raise_for_status()
@@ -783,11 +791,12 @@ def cat0_stage1_integration(
     http_get_json,
     ingress_uri,
     requests,
+    stage_lineage,
 ):
-    # stageLineage[1]: integration_data ← ingress_data
-    integration_stage = cat0_bom["stageLineage"][1]
-    integration_uri = integration_stage["@id"]
-    _integration_derived_from_uri = integration_stage["prov:wasDerivedFrom"]["@id"]
+    # `#integrationData`: integration_data ← ingress_data
+    integration_stage = stage_lineage(cat0_bom)["integration"]
+    integration_uri = integration_stage.content_uri
+    _integration_derived_from_uri = integration_stage.derived_from_uri
 
     integration_resp = requests.get(integration_uri, timeout=60)
     integration_resp.raise_for_status()
@@ -810,11 +819,12 @@ def cat0_stage2_egress(
     http_get_json,
     integration_uri,
     requests,
+    stage_lineage,
 ):
-    # stageLineage[2]: Invoice data (egress) ← integration_data
-    egressed_stage = cat0_bom["stageLineage"][2]
-    _egressed_data_uri = egressed_stage["@id"]
-    _egressed_derived_from_uri = egressed_stage["prov:wasDerivedFrom"]["@id"]
+    # `#egressData`: Invoice data (egress) ← integration_data
+    egressed_stage = stage_lineage(cat0_bom)["egress"]
+    _egressed_data_uri = egressed_stage.content_uri
+    _egressed_derived_from_uri = egressed_stage.derived_from_uri
 
     egressed_resp = requests.get(_egressed_data_uri, timeout=60)
     egressed_resp.raise_for_status()
@@ -838,8 +848,9 @@ def cat0_stage3_structure_as_executed(
     cat0_handoff,
     http_get_json,
     requests,
+    stage_content_uri,
 ):
-    # Observation entity (no wasDerivedFrom): SAE ≡ Invoice structure_as_executed.
+    # `#structureAsExecuted` observation (no wasDerivedFrom): SAE ≡ Invoice structure_as_executed.
     _sae_uri = cat0_handoff["invoice"]["structure_as_executed_uri"]
     _sae_entity = assert_structure_as_executed_bind(
         cat0_bom,
@@ -847,7 +858,7 @@ def cat0_stage3_structure_as_executed(
         http_get_json=http_get_json,
         expected_structure_as_executed=http_get_json(_sae_uri),
     )
-    structure_as_executed_resp = requests.get(_sae_entity["@id"], timeout=60)
+    structure_as_executed_resp = requests.get(stage_content_uri(_sae_entity), timeout=60)
     structure_as_executed_resp.raise_for_status()
     structure_as_executed = structure_as_executed_resp.json()
     assert_structure_as_executed_slots(structure_as_executed)

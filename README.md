@@ -24,6 +24,7 @@
       - **b.** **Invoices** the *execution of data prcessing* as staged output **Content-Addresses**
   - **B: Content-Addressed Bills-of-Materials (BOMs)** - *BOMs* employ Node **CAS-over-HTTP** for [Data Verification](https://en.wikipedia.org/wiki/Data_verification) and **content-address retrieval over HTTP URI** (`*_uri` locators; equality as `ni:`). That uniquely identifies CAT content and retrieves it without IPFS CIDs on the live path. CATs' use of this content-addressing mechanism establishes a self-service Data Mesh as a heterogeneously scalable Compute Platform deployable on [Kubernetes](https://kubernetes.io/) as CAT Node's execution paradigm (Structure [PaaS]).
     - **3.** the *Node's* **Runtime** *emits* a **BOM** as the *Mesh-transportable Data Provenance record* to be *shared* & *re-executed* between Node; a Node-local **BOM registry** indexes verified envelopes so the next Order can be discovered via `content_id` / `data_uri` / `bom_ldp_uri` (not only out-of-band `order_uri`) — see [BomRegistry.md](./docs/provenance/BomRegistry.md) / [ControlFeedbackLoop.md](./docs/architecture/ControlFeedbackLoop.md)
+      - **a.** this signed **ExecutionBom** is the *final output* of an Order submission and plays the [Service BOM (as-maintained)](./docs/provenance/BOM.md#the-cat-bom-as-the-slm-service-bom) role owned by **Service Lifecycle Management (SLM)**
 
 ### The sustainment of *Data Initiatives* & *Product Collaboration* on a Data Mesh's Architectural Planes via CATs' *Architectural Quantum*:
 
@@ -51,10 +52,12 @@ b. Installs uv & pinned Python version, and creates .venv installs with locked d
 
 ```bash
 make deps-uv-sync
+uv sync --group inputs                    # run Ray-based input Orders and the test suite
+uv sync --group inputs --group notebooks  # also run the Marimo demos
 ```
 
 - See [DEPS — uv](./docs/guide/DEPS.md#uv) for the manual steps behind `make deps-uv-sync`.
-- See [ENV.md](./docs/guide/ENV.md) for the full environment workflow, including the `ops` and `mac` extras.
+- See [ENV.md](./docs/guide/ENV.md) for the full environment workflow, including the `inputs` and `notebooks` groups, the `rtm` extra, and the MAC experiment.
 
 c. Create a local `.env` from the template **only if missing** (never overwrite an existing `.env`):
 

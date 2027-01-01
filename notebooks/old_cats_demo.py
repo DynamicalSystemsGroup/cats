@@ -31,8 +31,9 @@ def _():
 
     from cats import CONTENT_MESH as contentMesh
     from cats import INPUT_STRUCTURE_HOME, INPUT_DATA_HOME
+    from cats.network.cas import stage_lineage
 
-    return INPUT_DATA_HOME, INPUT_STRUCTURE_HOME, contentMesh, pprint, requests
+    return INPUT_DATA_HOME, INPUT_STRUCTURE_HOME, contentMesh, pprint, requests, stage_lineage
 
 
 @app.cell
@@ -297,8 +298,13 @@ def _(mo):
 
 @app.cell
 def cat0_used_executor(bom0):
-    used = bom0['prov:wasGeneratedBy']['prov:used']
-    executor = used if isinstance(used, list) else [used]
+    # [Order, output Invoice]. Older BOMs list both under prov:used.
+    activity = bom0['prov:wasGeneratedBy']
+    used = activity.get('prov:used', [])
+    executor = list(used) if isinstance(used, list) else [used]
+    generated = activity.get('prov:generated')
+    if generated:
+        executor += generated if isinstance(generated, list) else [generated]
     executor
     return (executor,)
 
@@ -320,10 +326,10 @@ def cat0_used_structure(executor, requests):
 
 
 @app.cell
-def cat0_sourced_data(bom0, content_address_equivalence, requests):
-    stage_0 = bom0['stageLineage'][0]
-    manafest_uri_0 = stage_0['@id']
-    origin_dataset_uri_0 = stage_0['prov:wasDerivedFrom']['@id']
+def cat0_sourced_data(bom0, content_address_equivalence, requests, stage_lineage):
+    stage_0 = stage_lineage(bom0)['ingress']
+    manafest_uri_0 = stage_0.content_uri
+    origin_dataset_uri_0 = stage_0.derived_from_uri
 
     stage_0_manafest = requests.get(manafest_uri_0).json()
     origin_dataset_0 = requests.get(origin_dataset_uri_0).json()
@@ -343,10 +349,11 @@ def cat0_ingressed_data(
     content_address_equivalence,
     origin_dataset_uri_0,
     requests,
+    stage_lineage,
 ):
-    stage_1 = bom0['stageLineage'][1]
-    ingresed_dataset_uri = manafest_uri_1 = stage_1['@id']
-    source_dataset_uri_1 = stage_1['prov:wasDerivedFrom']['@id']
+    stage_1 = stage_lineage(bom0)["integration"]
+    ingresed_dataset_uri = manafest_uri_1 = stage_1.content_uri
+    source_dataset_uri_1 = stage_1.derived_from_uri
 
     ingressed_dataset = stage_1_manafest = requests.get(manafest_uri_1).json()
     source_dataset_1 = requests.get(source_dataset_uri_1).json()
@@ -366,10 +373,11 @@ def cat0_egressed_data(
     content_address_equivalence,
     ingresed_dataset_uri,
     requests,
+    stage_lineage,
 ):
-    stage_2 = bom0['stageLineage'][2]
-    manafest_uri_2 = stage_2['@id']
-    source_dataset_uri_2 = stage_2['prov:wasDerivedFrom']['@id']
+    stage_2 = stage_lineage(bom0)["egress"]
+    manafest_uri_2 = stage_2.content_uri
+    source_dataset_uri_2 = stage_2.derived_from_uri
 
     egressed_dataset = stage_2_manafest = requests.get(manafest_uri_2).json()
     source_dataset_2 = requests.get(source_dataset_uri_2).json()
@@ -384,9 +392,9 @@ def cat0_egressed_data(
 
 
 @app.cell
-def cat0_executed_structure(bom0, requests):
-    stage_3 = bom0['stageLineage'][3]
-    executed_Structure_url_3 = stage_3_url = stage_3['@id']
+def cat0_executed_structure(bom0, requests, stage_lineage):
+    stage_3 = stage_lineage(bom0)["structure_as_executed"]
+    executed_Structure_url_3 = stage_3_url = stage_3.content_uri
     executed_Structure_3 = requests.get(executed_Structure_url_3).json()
     executed_Structure_3
     return (executed_Structure_3,)

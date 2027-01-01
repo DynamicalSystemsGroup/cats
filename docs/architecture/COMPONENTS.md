@@ -1,7 +1,7 @@
 # CAT Node Archtectural Components:
 
 * the Runtime:
-    * Process-lifetime Node ambient (`cats/runtime`, singleton `RUNTIME`): host layout, ContentMesh, Order entry (`initFactory` / `initBOMcar`) and BOM envelope wrap (`execute`). Not the peer edge (`cats.node`), not the Assembler, not the per-Order Executor. After execute, a Node-local **BOM registry** (`BomRegistry`) indexes the verified envelope so the next Order is discovered via `content_id` / `data_uri` / `bom_ldp_uri` — [`BomRegistry.md`](../provenance/BomRegistry.md).
+    * Process-lifetime Node ambient (`cats/runtime`, singleton `RUNTIME`): host layout, ContentMesh, Order entry (`initFactory` / `initBOMcar`) and BOM envelope wrap (`execute`). Not the peer edge (`cats.node`), not the Assembler, not the per-Order Executor. The signed ExecutionBom is the final output of an Order submission and plays the [Service BOM (as-maintained) role](../provenance/BOM.md#the-cat-bom-as-the-slm-service-bom) owned by Service Lifecycle Management (SLM). After execute, a Node-local **BOM registry** (`BomRegistry`) indexes the verified envelope so the next Order is discovered via `content_id` / `data_uri` / `bom_ldp_uri` — [`BomRegistry.md`](../provenance/BomRegistry.md).
 * the CAT Assembler (`cats.assembler`):
     * Manufacturing cell for the Node as Data Product: `accept(Order)` stages materials → `assemble()` Function+Structure → `produce()` ephemeral Executor. This cell is not a [software factory](https://en.wikipedia.org/wiki/Software_factory).
 * the CAT Factory (`cats.factory`):

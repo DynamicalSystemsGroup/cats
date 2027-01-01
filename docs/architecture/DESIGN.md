@@ -38,6 +38,8 @@ via the Node-local BOM registry (`content_id` / `data_uri` / `bom_ldp_uri`) rath
 
 Each of these components is content-addressed and reconstituted at runtime with the same composition it was minted with: the CAT Assembler consumes a single **Order** (HTTP `order_uri`, equality `ni:`) - resolving to Input Invoice, Function, and Structure `*_uri` locators - composes `Function` and constructs `Structure` from those content ids, then instantiates a fresh, ephemeral **Executor** per CAT execution with them as its dependencies - `Structure` in turn composing its `Plant` from its `InfraStructure`, and `Function` its `Process` from its `InfraFunction` - and the Executor itself (not a layer above it) produces the resulting **Invoice** (`invoice_uri` / `ni:`).
 
+The final output of an Order submission is the signed **ExecutionBom** that Runtime builds around that Invoice. It plays the [Service BOM (as-maintained) role](../provenance/BOM.md#the-cat-bom-as-the-slm-service-bom) owned by Service Lifecycle Management (SLM).
+
 ### How the Architectural Quantum is realized as content-addressed `ni:` / HTTP `*_uri`:
 
 The Quantum's "smallest unit of architecture... with high functional cohesion" is realized concretely as a single content-addressed **Order**, consumed by the **CAT Assembler** to produce a fresh, ephemeral **Executor** per CAT execution - the Quantum's independently-deployable unit, instantiated anew for every Order rather than kept as standing infrastructure. The **CAT Factory** is the agent line that operates the Assembler. It is not a [software factory](https://en.wikipedia.org/wiki/Software_factory).

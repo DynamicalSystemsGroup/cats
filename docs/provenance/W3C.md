@@ -93,7 +93,7 @@ Stage products (`ingress_data_uri`, `integration_data_uri`, `data_uri`, `structu
 
 | Property | Before (pre-merge `dev`) | Now (mainline) |
 | --- | --- | --- |
-| **Model** | Mostly **implicit** — CID equality between linked objects | **Explicit graph** — [JSON-LD](https://www.w3.org/TR/json-ld11/) + [PROV-O](https://www.w3.org/TR/prov-o/) on the ExecutionBom (`prov:wasAttributedTo`, `prov:wasGeneratedBy`) |
+| **Model** | Mostly **implicit** — CID equality between linked objects | **Explicit graph** — [JSON-LD](https://www.w3.org/TR/json-ld11/) + [PROV-O](https://www.w3.org/TR/prov-o/) on the ExecutionBom (`prov:Bundle`; `prov:wasAttributedTo`, `prov:wasGeneratedBy`, `prov:used`, `prov:generated`) |
 | **Who produced it** | Weak / Node HTTP lifecycle | **`node_did` ([did:key](https://w3c-ccg.github.io/did-method-key/))** as PROV agent; Flask bind is **not** attribution |
 | **Tamper-evidence** | CID of unsigned (or ad-hoc) BOM JSON | `ni:` of **signed** object + [Data Integrity](https://www.w3.org/TR/vc-data-integrity/) `proof` ([`eddsa-jcs-2022`](https://www.w3.org/TR/vc-di-eddsa/) / [RFC 8785 JCS](https://www.rfc-editor.org/rfc/rfc8785)) |
 | **Envelope contents** | BOM fields in execute response | Address refs only: `invoice_uri`, `log_uri`, `node_did` + `@context` / `@type` + proof ([URI-only](#6d-uri-only-graph): no `*_cid`) |
@@ -102,7 +102,7 @@ Stage products (`ingress_data_uri`, `integration_data_uri`, `data_uri`, `structu
 | **Announce to mesh** | — | Best-effort [LDN](https://www.w3.org/TR/ldn/) Announce (`content_id`, `bom_solid_uri`) when Solid configured |
 | **ACL on write** | N/A (no Solid) | Solid [WAC](https://solid.github.io/web-access-control-spec/) (Node Write; readers / public Read); Node LDP **and** registry PUT stay **405** |
 | **Discovery / reverse lookup** | Gap — `init` needed out-of-band `order_cid`; `link*` needed a caller-held `cat_response` ([`LineageOfProvenance.md`](LineageOfProvenance.md)) | **Node-local registry** ([`BomRegistry.md`](BomRegistry.md) / `GET /ldp/registry/…`); `init` / `link*` accept `order_uri` / `bom_uri` / unique `content_id` / `data_uri` (legacy `*_cid` → 400; ambiguous → 409 `{bom_ids}`). Mesh federation still deferred |
-| **Intra-run stage lineage** | Invoice stage CIDs only | Same `ni:` / `*_uri` addresses on Invoice; signed BOM also carries `stageLineage` PROV entities (`wasDerivedFrom`; reachable after envelope verify via [AddressStore](../storage/IPFS.md)) |
+| **Intra-run stage lineage** | Invoice stage CIDs only | Same `ni:` / `*_uri` addresses on Invoice; signed BOM also carries named `stageLineage` PROV entities and activities (`wasDerivedFrom`, `specializationOf` the content; reachable after envelope verify via [AddressStore](../storage/IPFS.md)) |
 | **Large payloads** | [MinIO](https://min.io/) + IPFS CIDs | Same discipline — envelope never embeds stage bytes; fetch is CAS-over-HTTP ([`STORAGE.md`](../storage/STORAGE.md)) |
 
 ### Discovery (Node-local BOM registry)
@@ -114,6 +114,7 @@ The registry is an append-only **query index** of verified envelopes — not `Bo
 | BOM → Order for `POST /cat/node/init` | Landed (`bom_uri` / unique `content_id` / `data_uri` / `order_uri`; legacy `*_cid` → 400) |
 | `data` → BOM for `link*` | Landed (`content_id=` / `data_uri=` / `bom_uri=` as alternatives to `cat_response`; `bom_cid=` / `data_cid=` rejected) |
 | Intra-run `wasDerivedFrom` on `stageLineage` | Landed (signed envelope; not the registry) |
+| Named per-stage entities and activities on `stageLineage` | Landed (`specializationOf` content; `stage_lineage()` reads older BOMs too) |
 | `content_id` → HTTP locators | **Landed** (CAS `LocatorIndex` + `/ldp/registry/by-content/`) |
 | Hard-drop `*_cid` graph field names ([6d](#6d-uri-only-graph)) | **Landed** (URI-only new mints; legacy read via `ref_id`) |
 | `hl:` handoff MVP ([6f](#6f-hashlink-handoff)) | **Landed** (AddressStore resolve; Runtime/LDN emit; init/`link*` intake) |
@@ -139,7 +140,7 @@ Full contract, record shape, disk layout, and routes: [`BomRegistry.md`](BomRegi
 | Technology | Spec / reference | Provenance role | Before | Now |
 | --- | --- | --- | --- | --- |
 | **JSON-LD 1.1** | [W3C TR](https://www.w3.org/TR/json-ld11/) | Semantic shape of the BOM package | No | Yes |
-| **PROV-O** | [W3C TR](https://www.w3.org/TR/prov-o/) | Explicit Agent / Activity / Entity edges | No | Yes for intra-run (attribution + `#executorRun` + `stageLineage` `wasDerivedFrom`); reverse data→BOM via Node-local registry; mesh-federated registry still open |
+| **PROV-O** | [W3C TR](https://www.w3.org/TR/prov-o/) | Explicit Agent / Activity / Entity edges | No | Yes for intra-run (attribution + `#executorRun` + `stageLineage` per-stage activities, `specializationOf`, and `wasDerivedFrom`); reverse data→BOM via Node-local registry; mesh-federated registry still open |
 | **DID Core** | [W3C TR](https://www.w3.org/TR/did-core/) | Decentralized agent identity framework | No | Yes (method below) |
 | **did:key** | [W3C CCG](https://w3c-ccg.github.io/did-method-key/) | Node DID from Ed25519 public key | No | Yes |
 | **Verifiable Credentials Data Model 2.0** | [W3C TR](https://www.w3.org/TR/vc-data-model-2.0/) | Framing for cryptographically verifiable claims (DI proofs on envelope) | No | Partial (DI proof on ExecutionBom; not a full VC issuance pipeline) |
@@ -172,13 +173,16 @@ Full contract, record shape, disk layout, and routes: [`BomRegistry.md`](BomRegi
 
 ## Semantic mapping
 
+The signed `ExecutionBom` is the final output of an Order submission and plays the Service BOM (as-maintained) role owned by Service Lifecycle Management (SLM). See [`BOM.md`](BOM.md#the-cat-bom-as-the-slm-service-bom).
+
 | Loop concept | PROV-ish role | Implementation on mainline |
 | --- | --- | --- |
 | Order | [`prov:Plan`](https://www.w3.org/TR/prov-o/#Plan) | Invoice `order_uri` + `ni:` equality; also `prov:used` by `#executorRun`; discovered via registry `lookup_order` |
 | Executor run | [`prov:Activity`](https://www.w3.org/TR/prov-o/#Activity) | `#executorRun` on signed BOM (`prov:wasGeneratedBy`) |
-| Invoice + stage refs | Generated entities / feedback | Minted on Invoice as `*_uri` / `ni:`; mirrored as `stageLineage` `prov:Entity` + `wasDerivedFrom` |
+| Stage of a run | [`prov:Activity`](https://www.w3.org/TR/prov-o/#Activity) | `#ingress`, `#integration`, `#egress`, `#reconcile` on `stageLineage`, each `dct:isPartOf` `#executorRun` |
+| Invoice + stage refs | [`prov:Entity`](https://www.w3.org/TR/prov-o/#Entity) (generated entities / feedback) | Output Invoice is [`prov:generated`](https://www.w3.org/TR/prov-o/#generated) by `#executorRun`; stage refs minted on Invoice as `*_uri` / `ni:`; each `stageLineage` `prov:Entity` is a [`prov:specializationOf`](https://www.w3.org/TR/prov-o/#specializationOf) that content and `wasDerivedFrom` the prior stage |
 | CAT Node | [`prov:Agent`](https://www.w3.org/TR/prov-o/#Agent) | `node_did` + proof `verificationMethod` |
-| BOM | Signed provenance **package** | `build_execution_bom` + `sign_execution_bom`; published at LDP/Solid |
+| BOM | [`prov:Bundle`](https://www.w3.org/TR/prov-o/#Bundle) (signed provenance **package**) | `ExecutionBom` from `build_execution_bom` + `sign_execution_bom`; published at LDP/Solid |
 | Registry record | Query projection (not a PROV document) | `build_record` after `verify_execution_bom`; `GET /ldp/registry/…` |
 
 ---

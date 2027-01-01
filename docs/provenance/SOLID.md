@@ -6,6 +6,10 @@ API) when configured. The **data plane** is unchanged: **CID** remains the
 address of record; peers resolve Invoice / log / Quantum bytes via
 AddressStore (gateway + verify).
 
+The ExecutionBom is the final output of an Order submission and plays the
+[Service BOM (as-maintained) role](BOM.md#the-cat-bom-as-the-slm-service-bom)
+owned by Service Lifecycle Management (SLM).
+
 Node-hosted `GET /ldp/boms/` stays a **local cache/mirror**. HTTP PUT on the
 Node LDP routes remains **405**. Solid is the open-world write surface under
 WAC.

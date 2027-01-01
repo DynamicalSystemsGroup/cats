@@ -34,7 +34,7 @@ The quantum’s output is the **Invoice**. Its `data_uri` is the analytical data
 
 ## What is published
 
-The Node’s **Runtime** signs an **ExecutionBom** around the Invoice. The BOM is the supply chain of evidence: input, the Function and Structure that ran, the output `data_uri`, and the infrastructure as executed. Another Node verifies, retrieves, and re-executes from those locators. The Node-local registry indexes the envelope so the next Order is discovered by `content_id`, `data_uri`, or `bom_ldp_uri`.
+The Node’s **Runtime** signs an **ExecutionBom** around the Invoice. The ExecutionBom is the final output of an Order submission and plays the [Service BOM (as-maintained) role](../provenance/BOM.md#the-cat-bom-as-the-slm-service-bom) owned by Service Lifecycle Management (SLM). The BOM is the supply chain of evidence: input, the Function and Structure that ran, the output `data_uri`, and the infrastructure as executed. Another Node verifies, retrieves, and re-executes from those locators. The Node-local registry indexes the envelope so the next Order is discovered by `content_id`, `data_uri`, or `bom_ldp_uri`.
 
 Contracts for those records: [BOM.md](../provenance/BOM.md), [BomRegistry.md](../provenance/BomRegistry.md), [LineageOfProvenance.md](../provenance/LineageOfProvenance.md).
 

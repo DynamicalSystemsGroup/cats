@@ -17,6 +17,10 @@ def _(mo):
     **Living §6u demo** — P8 adds cells here; do not fold into
     [`cats_lineage_demo.py`](cats_lineage_demo.py) (CFL walk, flag-off).
 
+    The signed ExecutionBom (`prov:Bundle`) is the final output of an Order
+    submission and plays the Service BOM (as-maintained) role owned by Service
+    Lifecycle Management (SLM). The projections below are separate views.
+
     Resolve Invoice from signed `bom.invoice_uri` (never a top-level execute
     `invoice_uri`). Live P2 proof: re-run byte-stable except Syft timestamps;
     `GET /ldp/cas/<hex>` on the Node; print `syft_elapsed`.

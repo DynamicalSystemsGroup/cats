@@ -6,6 +6,10 @@
 prior BOM (`content_id` → Order equality id) and recovers *which* BOM produced a given
 output (`data` / `content_id` → `[bom_ids, …]`) without a caller-held HTTP `cat_response`.
 
+Each ExecutionBom is the final output of an Order submission and plays the
+[Service BOM (as-maintained) role](BOM.md#the-cat-bom-as-the-slm-service-bom) owned by
+Service Lifecycle Management (SLM).
+
 Digest/`ni:` remains the **equality / lineage key** for Invoice / Order / stage bytes;
 **new** mints carry HTTP `*_uri` only as the data-plane address of record ([URI-only graph](W3C.md#6d-uri-only-graph) — no `*_cid`
 JSON keys). The registry is an append-only **projection** of those envelopes — not a second
