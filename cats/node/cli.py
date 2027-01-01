@@ -211,14 +211,19 @@ def _cmd_stop():
 
 
 def _cmd_status():
-    """Report Flask listen + ContentStore readiness; exit 0 only if both OK."""
+    """Report Flask listen + ContentStore readiness; exit 0 when Flask is up.
+
+    Kubo is optional for CAS-only Orders, so a ContentStore that is not
+    ready only warns. The probe stays because IPFS is intended to
+    interoperate with Solid later (docs/storage/SCALABLE.md).
+    """
     # TCP alone is not enough — macOS AirPlay often owns :5000.
     flask_up = _cats_node_on_port(PORT)
     try:
         module = _load_bootstrap_content_store_module(CATS_HOME)
         store_ready = module.ContentStore.is_ready()
     except (RuntimeError, FileNotFoundError, OSError) as exc:
-        logger.error('ContentStore status probe failed: %s', exc)
+        logger.warning('ContentStore status probe failed: %s', exc)
         store_ready = False
 
     print(f'flask={"up" if flask_up else "down"}')
@@ -228,8 +233,13 @@ def _cmd_status():
             f'(set CAT_NODE_PORT if AirPlay/other owns the port)',
             flush=True,
         )
-    print(f'content_store={"ready" if store_ready else "not_ready"}')
-    return 0 if flask_up and store_ready else 1
+    print(f'content_store={"ready" if store_ready else "not_ready"}', flush=True)
+    if not store_ready:
+        logger.warning(
+            ' Optional ContentStore is not ready. To start it, run '
+            '`make content-store-ensure`'
+        )
+    return 0 if flask_up else 1
 
 
 def _cmd_ensure():

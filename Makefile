@@ -114,7 +114,7 @@ help:
 	@echo "  make content-store-shutdown  Stop host content-store service (not Flask)"
 	@echo "  make node-start            Assert bootstrap ContentStore ready, then bind Flask"
 	@echo "  make node-stop             Stop Flask Node only (never host content-store)"
-	@echo "  make node-status           Flask listen + ContentStore ready"
+	@echo "  make node-status           Flask listen (exit code) + ContentStore ready (warns only)"
 	@echo "  make execute-order ORDER_CID=<cid>  In-process Order execute (no Flask)"
 	@echo ""
 	@echo "Diagramming (requires Graphviz \`dot\` on PATH; see docs/guide/DEPS.md):"
