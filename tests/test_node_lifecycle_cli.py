@@ -104,8 +104,8 @@ def test_stop_uses_port_helper_only(monkeypatch):
     assert stopped == [(app.HOST, app.PORT)]
 
 
-def test_status_exit_codes(monkeypatch):
-    """status is 0 only when both cats.node Flask and ContentStore are ready."""
+def test_status_exit_codes(monkeypatch, caplog, capsys):
+    """status follows cats.node Flask; an unready ContentStore only warns."""
     class FakeCS:
         ready = True
 
@@ -122,15 +122,47 @@ def test_status_exit_codes(monkeypatch):
     # TCP-only listeners (e.g. AirPlay) must not count as flask=up.
     monkeypatch.setattr(cli, '_cats_node_on_port', lambda *a, **k: True)
     monkeypatch.setattr(cli, '_flask_listening', lambda *a, **k: True)
+    caplog.set_level('WARNING', logger=cli.logger.name)
+
+    def warnings():
+        return [
+            r.getMessage() for r in caplog.records
+            if r.name == cli.logger.name and r.levelname == 'WARNING'
+        ]
+
     FakeCS.ready = True
     assert node.main(['status']) == 0
+    assert 'content_store=ready' in capsys.readouterr().out
+    assert warnings() == []
 
     FakeCS.ready = False
-    assert node.main(['status']) == 1
+    assert node.main(['status']) == 0
+    assert 'content_store=not_ready' in capsys.readouterr().out
+    assert warnings() == [
+        ' Optional ContentStore is not ready. To start it, run '
+        '`make content-store-ensure`'
+    ]
 
     monkeypatch.setattr(cli, '_cats_node_on_port', lambda *a, **k: False)
+    assert node.main(['status']) == 1
     FakeCS.ready = True
     assert node.main(['status']) == 1
+
+
+def test_status_warns_when_content_store_probe_fails(monkeypatch, caplog, capsys):
+    """A failed ContentStore probe warns and leaves status to Flask."""
+    def boom(cats_home):
+        raise FileNotFoundError('missing utils')
+
+    monkeypatch.setattr(cli, '_load_bootstrap_content_store_module', boom)
+    monkeypatch.setattr(cli, '_cats_node_on_port', lambda *a, **k: True)
+    caplog.set_level('WARNING', logger=cli.logger.name)
+
+    assert node.main(['status']) == 0
+    assert 'content_store=not_ready' in capsys.readouterr().out
+    records = [r for r in caplog.records if r.name == cli.logger.name]
+    assert records and all(r.levelname == 'WARNING' for r in records)
+    assert 'missing utils' in records[0].getMessage()
 
 
 def test_ensure_still_heals_via_bootstrap_ensure(monkeypatch):
