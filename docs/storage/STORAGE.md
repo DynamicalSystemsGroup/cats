@@ -17,7 +17,7 @@ contract; object-store config is **not** a Runtime field — see [`MinIO.md`](./
 |-------|------|----------|
 | **Content store** | Node **CAS-over-HTTP** (`CasHttpStore` under `.cats/ldp/cas/`) — address of record for live Orders; optional host Kubo for operator tooling only ([CAS-only Node](W3C.md#6s-cas-only-node)) | Long-lived CAS; Kubo optional |
 | **T&D** | MinIO **scratch** (`cats-scratch`) for Plant parallel writes (Docker Kubo peers retired) | Structure lifetime (ILM 7d + destroy `down -v`) |
-| **Durable Entity Relationship** | Second MinIO (`cats-durable`) via same `ObjectStore` façade | Node lifetime; no ILM; Structure destroy leaves volume; GC via `gc-er` only |
+| **Durable Entity Relationship** | Shared MinIO (`minio-durable`) via same `ObjectStore` façade | Node lifetime; no ILM; Structure destroy leaves volume; GC via `gc-er` only |
 
 ### ContentMesh + Process transport
 

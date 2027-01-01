@@ -25,15 +25,16 @@ the Structure's lifetime.
   outputs for provenance remain IPFS (`invoice` integration data id / `ni:`).
   Compose: `infrastructure/minio_scratch_compose.yaml`.
 
-### [MinIO Console — durable Entity Relationship](http://127.0.0.1:9101)
+### [MinIO Console — durable Entity Relationship](http://127.0.0.1:9131)
 
-- **URL:** http://127.0.0.1:9101 (S3 API: http://127.0.0.1:9100)
-- **Credentials:** `cats-durable` / `cats-durable-secret`
-- Node-lifetime Entity Relationship store (`cats-durable`):
+- **URL:** http://127.0.0.1:9131 (S3 API: http://127.0.0.1:9130)
+- **Credentials:** `shared-durable` / `shared-durable-secret`
+- Node-lifetime Entity Relationship store on `minio-durable`.
+  Iris uses bucket `cats-durable`:
   `structures/<applied_structure_id>/er/<name>/` plus `er/current/<name>` pointers
   (`structure_id` in pointer JSON; legacy `structure_cid` readable one cycle).
-  Volume `node_minio_durable_data` survives Structure destroy; GC via `gc-er` only.
-  Compose: `infrastructure/minio_durable_compose.yaml`.
+  Volume `structure_shared_minio_durable_data` survives Structure destroy; GC via `gc-er` only.
+  Compose: `data/inputs/structure/infrastructure/minio_durable_compose.yaml`.
 
 Both are resolved as one `ObjectStore` from `InfraStructure.obj_store_context()` — **not**
 Runtime fields. BOM `log` may record `object_store_result_uri` (scratch) and optional

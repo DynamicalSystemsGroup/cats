@@ -6,7 +6,7 @@ CATs runs **two hard-isolated MinIO daemons** under InfraStructure [IaaS], both
 | Daemon | Bucket | Role | Lifetime |
 |--------|--------|------|----------|
 | **Scratch** | `cats-scratch` | Plant parallel Ray job landing destined for IPFS (`integration_data_id` / `ni:`) | Structure: ILM expire **7 days** + destroy `down -v` hard floor |
-| **Durable Entity Relationship** | `cats-durable` | Structure-namespaced Entity Relationship tables + global `er/current/` read index | Node: no ILM; survives Structure destroy; explicit `gc-er` only |
+| **Durable Entity Relationship** | `cats-durable` on the shared daemon | Structure-namespaced Entity Relationship tables + global `er/current/` read index | Node: no ILM; survives Structure destroy; explicit `gc-er` only |
 
 Plant workers and `ObjectStore` use standard S3 semantics (`s3://…`, bucket/key layout).
 Durable **CAT product** retrieval after a run remains IPFS (`invoice` integration data id / `ni:`),
@@ -23,34 +23,38 @@ use Consoles, S3 API, or `obj_store_utils.py` CLI.
 
 #### Automatic lifecycle
 
-Structure Terraform (`Structure.deploy()` / `redeploy()` / `reconcile()`) starts both
-MinIOs in `data/inputs/iris/structure/infrastructure/main.tf`:
+Structure Terraform (`Structure.deploy()` / `redeploy()` / `reconcile()`) starts
+scratch MinIO from the input and the shared durable MinIO from
+`data/inputs/structure/infrastructure/`:
 
 **Scratch** (`shell_script.docker_compose_minio_scratch` + `minio_scratch_compose.yaml`):
 
-1. `docker-compose -p structure -f …/minio_scratch_compose.yaml up -d --wait`
+1. `docker-compose -p iris -f …/minio_scratch_compose.yaml up -d --wait`
 2. Health: `http://127.0.0.1:9000/minio/health/ready`
 3. `mc mb -p local/cats-scratch` + ILM expire 7 days
 4. Destroy: `docker-compose … down -v` (wipes `structure_minio_scratch_data`)
 
-**Durable** (`shell_script.docker_compose_minio_durable` + `minio_durable_compose.yaml`):
+**Durable** (`module.structure_shared_minio_durable` +
+`data/inputs/structure/infrastructure/minio_durable_compose.yaml`):
 
-1. `docker-compose -p structure -f …/minio_durable_compose.yaml up -d --wait`
-2. Health: `http://127.0.0.1:9100/minio/health/ready`
-3. `mc mb -p local/cats-durable` (no ILM)
-4. Destroy: **no-op** — leave daemon/volume (`node_minio_durable_data`) for the Node
+1. `docker-compose -p shared -f …/minio_durable_compose.yaml up -d --wait`
+2. Health: `http://127.0.0.1:9130/minio/health/ready`
+3. `mc mb -p local/shared-durable`, then the input creates its Entity Relationship bucket such as `cats-durable` (no ILM)
+4. Destroy: **no-op** — leave daemon/volume (`structure_shared_minio_durable_data`) for the Node
 
-Both attach to the external `kind` network so Ray pods reach S3 via the kind gateway
+Scratch attaches to the external `kind` network. The shared durable container
+joins `cats-shared`, and joins `kind` when that network exists, so Ray pods
+reach S3 via the kind gateway
 (`minio_scratch_endpoint_pod` / `minio_durable_endpoint_pod`).
 
 #### Endpoints
 
 | Surface | Scratch | Durable Entity Relationship |
 |---------|---------|------------------------------|
-| S3 API | http://127.0.0.1:9000 | http://127.0.0.1:9100 |
-| Console | http://127.0.0.1:9001 | http://127.0.0.1:9101 |
-| Default user | `cats-scratch` | `cats-durable` |
-| Default password | `cats-scratch-secret` | `cats-durable-secret` |
+| S3 API | http://127.0.0.1:9000 | http://127.0.0.1:9130 |
+| Console | http://127.0.0.1:9001 | http://127.0.0.1:9131 |
+| Default user | `cats-scratch` | `shared-durable` |
+| Default password | `cats-scratch-secret` | `shared-durable-secret` |
 
 Change credentials before exposing consoles. See [`DASHBOARDS.md`](../guide/DASHBOARDS.md).
 
@@ -108,7 +112,7 @@ uv run python data/inputs/iris/structure/infrastructure/obj_store_utils.py gc-er
 Env overrides: `MINIO_SCRATCH_*` (scratch; `MINIO_*` still accepted as fallback),
 `MINIO_DURABLE_*` (durable).
 
-**Nuclear wipe** (not normal GC): remove Docker volume `node_minio_durable_data` or
+**Nuclear wipe** (not normal GC): remove Docker volume `structure_shared_minio_durable_data` or
 `mc rb --force` on `cats-durable`.
 
 #### Related docs
