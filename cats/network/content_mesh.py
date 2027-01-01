@@ -180,6 +180,10 @@ class ContentMesh(OrderOps):
     def catSubmit(self, order_request):
         """POST an Order to ``/cat/node/init`` (§6d: ``order_uri`` / ``content_id``).
 
+        The output of the submission is the signed ExecutionBom (CAT BOM),
+        returned in full under ``bom``. The terminal shows the Order (MES),
+        the Invoice (ERP), and last a compact view of the ExecutionBom (SLM).
+
         ``create_order_request`` returns ``{content_id, order_uri, invoice_uri}``.
         Legacy ``order_cid`` on the request dict is still accepted for local
         resolve only — it is never forwarded in the HTTP body.
@@ -269,6 +273,7 @@ class ContentMesh(OrderOps):
         output_bom['POST'] = curl_cmd
         bom = output_bom.get('bom') if isinstance(output_bom, dict) else None
         invoice_uri = bom.get('invoice_uri') if isinstance(bom, dict) else None
+        invoice_printed = False
         if isinstance(invoice_uri, str):
             invoice_id = content_id_from_uri(
                 invoice_uri, cats_home=self.CATS_HOME
@@ -289,6 +294,28 @@ class ContentMesh(OrderOps):
                 print()
                 pprint(invoice)
                 print()
+                invoice_printed = True
+        if isinstance(bom, dict):
+            # Compact view of the CAT BOM; the response keeps the full envelope.
+            proof = bom.get('proof')
+            bom_view = {
+                'bom_ldp_uri': output_bom.get('bom_ldp_uri'),
+                'invoice_uri': invoice_uri,
+                'log_uri': bom.get('log_uri'),
+                'node_did': bom.get('node_did'),
+                'signature': (
+                    proof.get('proofValue') if isinstance(proof, dict) else None
+                ),
+            }
+            if not invoice_printed:
+                print()
+            print("Service Lifecycle Management (SLM):")
+            print(" -    Class: ExecutionBom")
+            print(" -   Format: Service BOM (as-maintained BOM)")
+            print(" - Ontology: prov:Bundle")
+            print()
+            pprint(bom_view, sort_dicts=False)
+            print()
         return output_bom
     def put_bytes(self, data: bytes, *, media_type: str | None = None) -> str:
         """CAS-only put; return ``ni:`` and register Node locator."""

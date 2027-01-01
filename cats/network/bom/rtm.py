@@ -5,10 +5,16 @@ Do not import this module from Factory / Executor. ``walk_*`` and
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from importlib.resources import files
 from typing import Any
 
+from cats.network.cas.stage_lineage import (
+    is_named_stage,
+    ref_node_id,
+    stage_lineage,
+)
 from cats.network.feedback.envelope import EXECUTOR_RUN_ID
 
 GRAPH_IRIS = {
@@ -28,6 +34,15 @@ CFL_STEPS = (
     'egress',
     'sign_execution_bom',
 )
+
+# P-PLAN step each named stage activity instantiates. ``reconcile`` observes
+# the Structure and stays outside the ``CFL_STEPS`` rerun list.
+STAGE_STEPS = {
+    'ingress': 'ingress',
+    'integration': 'hotF',
+    'egress': 'egress',
+    'structure_as_executed': 'reconcile',
+}
 
 CATS_NS = 'https://cats.dynamicalsystemsgroup.com/ns#'
 PPLAN_NS = 'http://purl.org/net/p-plan#'
@@ -142,7 +157,7 @@ def _ontology_doc() -> dict[str, Any]:
             '@type': 'p-plan:Step',
             'dct:title': name,
         }
-        for name in CFL_STEPS
+        for name in dict.fromkeys((*CFL_STEPS, *STAGE_STEPS.values()))
     ]
     return {
         '@context': {
@@ -165,6 +180,49 @@ def _activity_iri() -> str:
     return f"{GRAPH_IRIS['plan-execution']}{EXECUTOR_RUN_ID}"
 
 
+def _run_base(bom: dict[str, Any]) -> str:
+    """Per-run prefix for the BOM's ``#`` ids, from its unsigned content."""
+    body = {key: value for key, value in bom.items() if key != 'proof'}
+    raw = json.dumps(body, sort_keys=True, separators=(',', ':'))
+    digest = hashlib.sha256(raw.encode('utf-8')).hexdigest()
+    return f"{GRAPH_IRIS['plan-execution']}:{digest}"
+
+
+def _named_stage_nodes(bom: dict[str, Any], base: str) -> list[dict[str, Any]]:
+    def ref(node_id: str) -> dict[str, str]:
+        return {'@id': f'{base}{node_id}' if node_id.startswith('#') else node_id}
+
+    nodes: list[dict[str, Any]] = []
+    for name, entry in stage_lineage(bom).items():
+        node: dict[str, Any] = {
+            **ref(entry.entity['@id']),
+            '@type': 'prov:Entity',
+        }
+        if entry.content_id:
+            node['cats:contentId'] = entry.content_id
+        if entry.content_uri:
+            node['prov:specializationOf'] = ref(entry.content_uri)
+        if entry.derived_from:
+            node['prov:wasDerivedFrom'] = ref(entry.derived_from)
+        if entry.activity:
+            node['prov:wasGeneratedBy'] = ref(entry.activity)
+            source = entry.entity['prov:wasGeneratedBy']
+            activity: dict[str, Any] = {
+                **ref(entry.activity),
+                '@type': 'prov:Activity',
+                'p-plan:correspondsToStep': {
+                    '@id': f'urn:cats:rtm:step:{STAGE_STEPS[name]}'
+                },
+            }
+            for prop in ('prov:used', 'dct:isPartOf'):
+                target = ref_node_id(source.get(prop))
+                if target:
+                    activity[prop] = ref(target)
+            nodes.append(activity)
+        nodes.append(node)
+    return nodes
+
+
 def _plan_execution_doc(bom: dict[str, Any]) -> dict[str, Any]:
     activity_iri = _activity_iri()
     steps = [
@@ -172,7 +230,13 @@ def _plan_execution_doc(bom: dict[str, Any]) -> dict[str, Any]:
         for name in CFL_STEPS
     ]
     entities: list[dict[str, Any]] = []
-    for entity in bom.get('stageLineage') or []:
+    lineage = bom.get('stageLineage') or []
+    if any(is_named_stage(entity) for entity in lineage):
+        base = _run_base(bom)
+        activity_iri = f'{base}{EXECUTOR_RUN_ID}'
+        entities = _named_stage_nodes(bom, base)
+        lineage = []
+    for entity in lineage:
         if not isinstance(entity, dict):
             continue
         node = {
@@ -192,6 +256,7 @@ def _plan_execution_doc(bom: dict[str, Any]) -> dict[str, Any]:
         '@context': {
             'prov': PROV_NS,
             'p-plan': PPLAN_NS,
+            'dct': DCT_NS,
             'cats': CATS_NS,
         },
         '@graph': [

@@ -112,6 +112,12 @@ class Runtime:
         return self.init_bom_car_id, self.bom_json_id
 
     def execute(self, catFactory, order_request):
+        """Run one Order and return the signed ExecutionBom as its output.
+
+        The Executor produces the Invoice and log. Runtime packages them as
+        an ExecutionBom (``prov:Bundle``, the SLM Service BOM), signs it,
+        stores it, and returns it under ``bom`` with its locators.
+        """
         executor = catFactory.produce()
         # invoice content id (and structure_as_executed nesting / order
         # backfill) is produced by Executor.execute() — Runtime.execute()

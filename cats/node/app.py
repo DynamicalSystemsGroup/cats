@@ -208,6 +208,9 @@ def run_order(
 ):
     """Load one Order, run Factory (operates the Assembler) → Executor, sign the BOM.
 
+    The output of an Order submission is that signed ExecutionBom, returned
+    under ``bom`` with its locators.
+
     Function and Structure come from the Order. Missing either fails closed.
     Does not bind Flask.
 

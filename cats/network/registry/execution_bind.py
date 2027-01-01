@@ -1,4 +1,4 @@
-"""BOM ``prov:used`` execution bind — Order then output Invoice.
+"""BOM execution bind — Order (``prov:used``) then output Invoice (``prov:generated``).
 
 Distinct from handoff coherence (response → registry → Invoice → Order slots)
 and from ``content_equiv`` (mesh.cat ≡ HTTP of envelope stems).
@@ -31,7 +31,33 @@ def _require_uri(value: Any, *, label: str) -> str:
     return value.strip()
 
 
-def _used_entities(bom: dict[str, Any]) -> list[dict[str, Any]]:
+def _entities(activity: dict[str, Any], prop: str) -> list[dict[str, Any]]:
+    value = activity.get(prop)
+    if isinstance(value, dict):
+        entities = [value]
+    elif isinstance(value, list):
+        entities = value
+    else:
+        raise AssertionError(
+            f'{prop} is not a list or object: {type(value).__name__}'
+        )
+    out: list[dict[str, Any]] = []
+    for index, entity in enumerate(entities):
+        if not isinstance(entity, dict):
+            raise AssertionError(
+                f'{prop}[{index}] is not an object: {entity!r}'
+            )
+        entity_id = entity.get('@id')
+        if not isinstance(entity_id, str) or not entity_id.strip():
+            raise AssertionError(
+                f'{prop}[{index}] missing @id: {entity!r}'
+            )
+        out.append(entity)
+    return out
+
+
+def _bind_entities(bom: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return ``[order, invoice]`` from ``#executorRun``."""
     if not isinstance(bom, dict):
         raise AssertionError(f'BOM is not a JSON object: {type(bom).__name__}')
     activity = bom.get('prov:wasGeneratedBy')
@@ -39,28 +65,24 @@ def _used_entities(bom: dict[str, Any]) -> list[dict[str, Any]]:
         raise AssertionError(
             f'BOM missing prov:wasGeneratedBy object: {bom!r}'
         )
-    used = activity.get('prov:used')
-    if isinstance(used, dict):
-        entities = [used]
-    elif isinstance(used, list):
-        entities = used
-    else:
+    if 'prov:generated' in activity:
+        used = _entities(activity, 'prov:used') if 'prov:used' in activity else []
+        generated = _entities(activity, 'prov:generated')
+        if not used or not generated:
+            raise AssertionError(
+                'execution bind needs an Order in prov:used and an Invoice '
+                f'in prov:generated; got used={used!r} generated={generated!r}'
+            )
+        return [used[0], generated[0]]
+
+    # BOMs signed before prov:generated list Order then Invoice in prov:used.
+    bind = _entities(activity, 'prov:used')
+    if len(bind) < 2:
         raise AssertionError(
-            f'prov:used is not a list or object: {type(used).__name__}'
+            f'prov:used must cite Order then Invoice; got {len(bind)} '
+            f'entit{"y" if len(bind) == 1 else "ies"}: {bind!r}'
         )
-    out: list[dict[str, Any]] = []
-    for index, entity in enumerate(entities):
-        if not isinstance(entity, dict):
-            raise AssertionError(
-                f'prov:used[{index}] is not an object: {entity!r}'
-            )
-        entity_id = entity.get('@id')
-        if not isinstance(entity_id, str) or not entity_id.strip():
-            raise AssertionError(
-                f'prov:used[{index}] missing @id: {entity!r}'
-            )
-        out.append(entity)
-    return out
+    return bind
 
 
 def _entity_agrees(entity: dict[str, Any], uri: str, *, label: str) -> None:
@@ -112,11 +134,14 @@ def assert_execution_bind(
     expected_order: dict[str, Any] | None = None,
     expected_invoice: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Assert ``prov:used`` is Order then output Invoice; return the bind list.
+    """Assert the run used the Order and generated the output Invoice.
 
-    Shape: two entities with ``@id``. Identity: ``used[0]`` ≡ ``order_uri``,
-    ``used[1]`` ≡ ``invoice_uri`` (``contentId`` or URI last-path digest;
-    ``ipfs://`` vs ``http(s)`` / ``ldp/orders`` vs ``ldp/cas`` OK).
+    Returns ``[order, invoice]``, two entities with ``@id``. The Order is
+    ``prov:used`` and the Invoice is ``prov:generated``. Older BOMs without
+    ``prov:generated`` list both in ``prov:used``. Identity: the first ≡
+    ``order_uri``, the second ≡ ``invoice_uri`` (``contentId`` or URI
+    last-path digest; ``ipfs://`` vs ``http(s)`` / ``ldp/orders`` vs
+    ``ldp/cas`` OK).
 
     When ``http_get_json`` is set, GET each ``@id`` (must be http(s)) and
     require a JSON object. When ``expected_order`` / ``expected_invoice`` are
@@ -131,12 +156,7 @@ def assert_execution_bind(
                 'expected_order/expected_invoice require http_get_json'
             )
 
-    bind = _used_entities(bom)
-    if len(bind) < 2:
-        raise AssertionError(
-            f'prov:used must cite Order then Invoice; got {len(bind)} '
-            f'entit{"y" if len(bind) == 1 else "ies"}: {bind!r}'
-        )
+    bind = _bind_entities(bom)
 
     _entity_agrees(bind[0], order_uri, label='Order')
     _entity_agrees(bind[1], invoice_uri, label='output Invoice')

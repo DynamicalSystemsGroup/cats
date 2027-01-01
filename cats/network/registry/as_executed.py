@@ -8,6 +8,11 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from cats.network.cas.stage_lineage import (
+    is_named_stage,
+    stage_content_ref,
+    stage_lineage,
+)
 from cats.network.registry.execution_bind import (
     _entity_agrees,
     _fetch_payload,
@@ -70,6 +75,25 @@ def _sae_lineage_entity(
         raise AssertionError(
             f'stageLineage is not a list: {type(lineage).__name__}'
         )
+    if any(is_named_stage(entity) for entity in lineage):
+        entry = stage_lineage(bom).get('structure_as_executed')
+        if entry is None:
+            raise AssertionError(
+                'no stageLineage entity #structureAsExecuted for '
+                f'structure_as_executed_uri {structure_as_executed_uri!r}'
+            )
+        _entity_agrees(
+            stage_content_ref(entry.entity),
+            structure_as_executed_uri,
+            label='structure_as_executed',
+        )
+        if 'prov:wasDerivedFrom' in entry.entity:
+            raise AssertionError(
+                '#structureAsExecuted has wasDerivedFrom: '
+                f'{entry.entity!r}'
+            )
+        return entry.entity
+
     matches: list[dict[str, Any]] = []
     for entity in lineage:
         if not isinstance(entity, dict):
@@ -110,10 +134,15 @@ def assert_structure_as_executed_bind(
 ) -> dict[str, Any]:
     """Assert a ``stageLineage`` observation entity ≡ Invoice SAE URI.
 
-    Finds the lineage entity whose ``@id`` / ``contentId`` agrees with
-    ``structure_as_executed_uri`` and that has no ``prov:wasDerivedFrom``.
-    Optional GET of that ``@id`` (http(s)) must be a JSON object; when
+    Selects ``#structureAsExecuted`` and requires its content
+    (``prov:specializationOf`` / ``contentId``) to agree with
+    ``structure_as_executed_uri`` and no ``prov:wasDerivedFrom``. Older BOMs
+    have no names, so the match is the entity whose ``@id`` / ``contentId``
+    agrees and that has no ``prov:wasDerivedFrom``.
+    Optional GET of that content (http(s)) must be a JSON object; when
     ``expected_structure_as_executed`` is set, payloads must match.
+
+    Returns the entry as signed; ``stage_content_uri`` gives its content URI.
     """
     sae_uri = _require_uri(
         structure_as_executed_uri, label='structure_as_executed_uri'
@@ -124,8 +153,12 @@ def assert_structure_as_executed_bind(
         )
     entity = _sae_lineage_entity(bom, sae_uri)
     if http_get_json is not None:
+        content = (
+            stage_content_ref(entity) if is_named_stage(entity) else entity
+        )
+        _require_uri(content.get('@id'), label='structure_as_executed content')
         _fetch_payload(
-            entity,
+            content,
             http_get_json=http_get_json,
             expected=expected_structure_as_executed,
             label='structure_as_executed',

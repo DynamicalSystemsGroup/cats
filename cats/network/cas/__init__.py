@@ -42,6 +42,7 @@ from cats.network.cas.manifest_equiv import (
     assert_stage_lineage_payload_equiv,
 )
 from cats.network.cas.routes import register_cas_routes
+from cats.network.cas.stage_lineage import stage_content_uri, stage_lineage
 from cats.network.cas.store import CasHttpStore, cas_ldp_path, cas_ldp_uri
 
 __all__ = [
@@ -79,6 +80,8 @@ __all__ = [
     'set_cid_uri',
     'set_ref',
     'sha256_hex',
+    'stage_content_uri',
+    'stage_lineage',
     'to_hl',
     'to_ni',
     'uri_field_name',

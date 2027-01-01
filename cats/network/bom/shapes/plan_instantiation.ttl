@@ -9,5 +9,5 @@ cats:PlanInstantiationShape
     sh:property [
         sh:path p-plan:correspondsToStep ;
         sh:minCount 1 ;
-        sh:message "#executorRun must correspond to a CFL step" ;
+        sh:message "#executorRun and each stage activity must correspond to a plan step" ;
     ] .

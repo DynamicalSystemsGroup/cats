@@ -8,6 +8,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from cats.network.cas.stage_lineage import (
+    STAGE_SPEC_BY_NAME,
+    is_named_stage,
+    ref_node_id,
+    stage_lineage,
+)
+
 HttpGetJson = Callable[[str], Any]
 
 
@@ -51,6 +58,75 @@ def assert_directory_manifest_equiv(
     )
 
 
+def _assert_named_stage_lineage(
+    bom: dict[str, Any],
+    lineage: list[Any],
+    *,
+    http_get_json: HttpGetJson,
+) -> None:
+    known = {spec.entity_id for spec in STAGE_SPEC_BY_NAME.values()}
+    seen: set[str] = set()
+    for index, entity in enumerate(lineage):
+        node_id = ref_node_id(entity)
+        if node_id not in known:
+            raise AssertionError(
+                f'stageLineage[{index}] is not a known stage: {entity!r}'
+            )
+        if node_id in seen:
+            raise AssertionError(f'stageLineage repeats {node_id}')
+        seen.add(node_id)
+
+    stages = stage_lineage(bom)
+    for name, entry in stages.items():
+        spec = STAGE_SPEC_BY_NAME[name]
+        label = spec.entity_id
+        if entry.content_uri is None:
+            raise AssertionError(
+                f'{label} missing prov:specializationOf @id: {entry.entity!r}'
+            )
+        if entry.activity != spec.activity_id:
+            raise AssertionError(
+                f'{label} wasGeneratedBy {entry.activity!r}, '
+                f'expected {spec.activity_id}'
+            )
+        if 'prov:wasDerivedFrom' in entry.entity and entry.derived_from is None:
+            raise AssertionError(
+                f'{label} missing wasDerivedFrom @id: {entry.entity!r}'
+            )
+        used = ref_node_id(entry.entity['prov:wasGeneratedBy'].get('prov:used'))
+        if used != entry.derived_from:
+            raise AssertionError(
+                f'{spec.activity_id} used {used!r} but {label} '
+                f'wasDerivedFrom {entry.derived_from!r}'
+            )
+
+        if name == 'ingress':
+            if entry.derived_from is None:
+                continue
+            if entry.derived_from.startswith('#'):
+                raise AssertionError(
+                    f'{label} wasDerivedFrom {entry.derived_from}, '
+                    'expected the input data'
+                )
+            assert_directory_manifest_equiv(
+                entry.content_uri,
+                entry.derived_from,
+                http_get_json=http_get_json,
+            )
+            continue
+
+        expected = (
+            STAGE_SPEC_BY_NAME[spec.source].entity_id
+            if spec.source in stages
+            else None
+        )
+        if entry.derived_from != expected:
+            raise AssertionError(
+                f'{label} wasDerivedFrom {entry.derived_from!r}, '
+                f'expected {expected!r}'
+            )
+
+
 def assert_stage_lineage_payload_equiv(
     bom: dict[str, Any],
     *,
@@ -58,7 +134,16 @@ def assert_stage_lineage_payload_equiv(
 ) -> None:
     """Assert BOM ``stageLineage`` payload hops content-address-match.
 
-    For each entity with ``prov:wasDerivedFrom``:
+    Named entries are found by ``@id`` in any order:
+
+    - ``#ingressData``: its content (``prov:specializationOf``) ≡ the input
+      data it was derived from.
+    - ``#integrationData`` / ``#egressData``: derived from the prior stage's
+      entry when the BOM has one. Transform output may differ from input.
+    - ``#structureAsExecuted`` has no derivation.
+    - Each entry names its own activity, which used the same source.
+
+    Positional entries (older BOMs) with ``prov:wasDerivedFrom``:
 
     - Stage 0 (ingress ← input): entity ``@id`` ≡ derived-from ``@id``.
     - Later stages: derived-from ``@id`` ≡ previous payload stage ``@id``
@@ -73,6 +158,10 @@ def assert_stage_lineage_payload_equiv(
         raise AssertionError(
             f'stageLineage is not a list: {type(lineage).__name__}'
         )
+
+    if any(is_named_stage(entity) for entity in lineage):
+        _assert_named_stage_lineage(bom, lineage, http_get_json=http_get_json)
+        return
 
     prev_uri: str | None = None
     payload_index = 0

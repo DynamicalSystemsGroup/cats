@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 from cats.network.cas import from_ni, is_http_uri, is_ni_or_digest
+from cats.network.cas.stage_lineage import is_named_stage, stage_content_uri
 
 HttpGetJson = Callable[[str], Any]
 HttpGetBytes = Callable[[str], bytes]
@@ -216,7 +217,11 @@ def assert_bom_subcomponent_equiv(
 
 
 def assert_bom_stage_lineage_equiv(bom: dict[str, Any], **fetch_kw) -> None:
-    """Assert mesh ≡ HTTP for each stageLineage entity with an http(s) ``@id``."""
+    """Assert mesh ≡ HTTP for each stageLineage entity with http(s) content.
+
+    Content is ``prov:specializationOf`` on named entries and ``@id`` on
+    older ones.
+    """
     if not isinstance(bom, dict):
         raise AssertionError(f'BOM is not a JSON object: {type(bom).__name__}')
     lineage = bom.get('stageLineage') or []
@@ -225,8 +230,15 @@ def assert_bom_stage_lineage_equiv(bom: dict[str, Any], **fetch_kw) -> None:
     for index, entity in enumerate(lineage):
         if not isinstance(entity, dict):
             continue
-        uri = entity.get('@id')
-        if not isinstance(uri, str) or not is_http_uri(uri):
+        uri = stage_content_uri(entity)
+        label = f'stageLineage[{index}]'
+        if is_named_stage(entity):
+            label = f"stageLineage {entity.get('@id')}"
+            if uri is None:
+                raise AssertionError(
+                    f'{label} missing prov:specializationOf @id: {entity!r}'
+                )
+        if uri is None or not is_http_uri(uri):
             # Skip blank nodes / ipfs:// / non-HTTP ids.
             continue
         content_id = entity.get('contentId')
@@ -236,7 +248,7 @@ def assert_bom_stage_lineage_equiv(bom: dict[str, Any], **fetch_kw) -> None:
             else None
         )
         assert_fetch_equiv(
-            f'stageLineage[{index}]',
+            label,
             uri,
             locator=locator,
             as_bytes=True,

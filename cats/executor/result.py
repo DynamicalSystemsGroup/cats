@@ -13,6 +13,7 @@ from typing import Any
 
 from cats.network.cas.content_ref import content_id_from_uri, ref_id, ref_uri
 from cats.network.cas.digest import content_id_fs_key, from_ni, is_ni_or_digest, to_ni
+from cats.network.cas.stage_lineage import stage_content_uri
 from cats.network.cas.store import CasHttpStore
 
 
@@ -74,9 +75,10 @@ def _note_entity(found: list[str], entity: Any, *, cats_home: str) -> None:
             raise RuntimeError(f'CAS content not found: {content_id}')
         _note(found, resolved)
     else:
-        at_id = entity.get('@id')
-        if isinstance(at_id, str):
-            _note(found, _equality_id(at_id, cats_home=cats_home))
+        _note(
+            found,
+            _equality_id(stage_content_uri(entity), cats_home=cats_home),
+        )
     derived = entity.get('prov:wasDerivedFrom')
     if isinstance(derived, dict):
         _note_entity(found, derived, cats_home=cats_home)
