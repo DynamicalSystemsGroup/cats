@@ -1,0 +1,25 @@
+services:
+  minio_durable:
+    image: minio/minio:latest
+    container_name: minio-durable
+    command: server /data --console-address ":9101"
+    environment:
+      MINIO_ROOT_USER: shared-durable
+      MINIO_ROOT_PASSWORD: shared-durable-secret
+    ports:
+      - "9130:9000"
+      - "9131:9101"
+    volumes:
+      # Node-lifetime corpus; Structure destroy must not use down -v.
+      - node_minio_durable_data:/data
+    networks:
+      - cats-shared
+
+networks:
+  cats-shared:
+    external: true
+    name: cats-shared
+
+volumes:
+  node_minio_durable_data:
+    name: structure_shared_minio_durable_data

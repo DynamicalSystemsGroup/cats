@@ -5,6 +5,9 @@ optional host Kubo readiness: HTTP API probe, stale repo.lock heal, and
 idempotent ``ipfs daemon`` start. Live Orders use Node CAS; this module is
 not required for Structure apply or Process transport.
 
+Shared durable MinIO is specified beside this helper:
+``minio_durable_compose.yaml`` and the matching Terraform module.
+
 ContentMesh does not call ensure (readiness soft-warn only). Operator CLI /
 ``node ensure`` call ``ContentStore.ensure()``. The CAT Node process must not
 shut down this daemon on exit.

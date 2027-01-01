@@ -45,12 +45,8 @@ provider "kind" {
   # Configuration options
 }
 
-provider "helm" {
-  kubernetes {
-    config_context_cluster = "kind-cats"
-    config_path            = local.k8s_config_path
-  }
-}
+# The "helm" provider is configured in plant/main.tf from that module's
+# own kind cluster.
 
 # InfraStructure (IaaS): MinIO scratch/durable facets that support Plant.
 # Docker Kubo T&D peers and host_ipfs_daemon TF are retired (§6s).

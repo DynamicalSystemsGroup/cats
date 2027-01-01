@@ -28,21 +28,21 @@ output "minio_scratch_secret_key" {
 # --- Durable Entity Relationship MinIO (Node lifetime) ---
 
 output "minio_durable_endpoint_host" {
-  description = "Durable Entity Relationship MinIO S3 API on the host."
-  value       = "http://127.0.0.1:9100"
-  depends_on  = [shell_script.docker_compose_minio_durable]
+  description = "Shared durable MinIO S3 API on the host."
+  value       = module.structure_shared_minio_durable.minio_durable_endpoint_host
 }
 
 output "minio_durable_bucket" {
-  value = local.minio_durable_bucket
+  value      = local.minio_durable_bucket
+  depends_on = [shell_script.durable_er_bucket]
 }
 
 output "minio_durable_access_key" {
-  value     = local.minio_durable_root_user
+  value     = module.structure_shared_minio_durable.minio_durable_access_key
   sensitive = true
 }
 
 output "minio_durable_secret_key" {
-  value     = local.minio_durable_root_password
+  value     = module.structure_shared_minio_durable.minio_durable_secret_key
   sensitive = true
 }

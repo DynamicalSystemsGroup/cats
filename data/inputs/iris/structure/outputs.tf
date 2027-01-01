@@ -50,11 +50,11 @@ output "infrastructure_minio_durable_endpoint_host" {
 }
 
 output "infrastructure_minio_durable_endpoint_pod" {
-  # Durable Entity Relationship MinIO on the same kind gateway, port 9100.
+  # Shared durable MinIO on the same kind gateway, port 9130.
   value = "http://${[
     for cfg in data.docker_network.kind.ipam_config : cfg.gateway
     if !strcontains(cfg.gateway, ":")
-  ][0]}:9100"
+  ][0]}:9130"
 }
 
 output "infrastructure_minio_durable_bucket" {

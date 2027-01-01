@@ -189,6 +189,33 @@ def providers_cached(structure_home):
     return True
 
 
+_MODULE_BLOCK = re.compile(
+    r'module\s+"([^"]+)"\s*\{.*?source\s*=\s*"([^"]+)"',
+    re.DOTALL,
+)
+_TF_SKIP_DIRS = {'.terraform', '.terraform-data'}
+
+
+def _declared_local_modules(structure_home):
+    """Local module blocks declared under ``structure_home``."""
+    declared = []
+    for root, dirs, files in os.walk(structure_home):
+        dirs[:] = [name for name in dirs if name not in _TF_SKIP_DIRS]
+        for name in files:
+            if not name.endswith('.tf'):
+                continue
+            path = os.path.join(root, name)
+            try:
+                with open(path, encoding='utf-8') as fh:
+                    text = fh.read()
+            except OSError:
+                continue
+            for key, source in _MODULE_BLOCK.findall(text):
+                if source.startswith('.') or os.path.isabs(source):
+                    declared.append((key, source))
+    return declared
+
+
 def modules_installed(structure_home):
     """True when TF module cache dirs exist for every entry in modules.json.
 
@@ -196,6 +223,9 @@ def modules_installed(structure_home):
     ``plant``), providers may still be cached while the module cache is
     stale; ``terraform destroy``/``apply`` then fail with "Module not
     installed". ``initialize`` must re-run ``init`` in that case.
+
+    A newly declared nested module is also stale until ``modules.json``
+    lists it.
     """
     modules_json = os.path.join(
         structure_home, '.terraform-data', 'modules', 'modules.json'
@@ -210,11 +240,23 @@ def modules_installed(structure_home):
     modules = payload.get('Modules') or []
     if not modules:
         return False
+    cached_keys = set()
+    cached_sources = set()
     for entry in modules:
         rel = entry.get('Dir') or '.'
-        if rel in ('', '.'):
-            continue
-        if not os.path.isdir(os.path.join(structure_home, rel)):
+        if rel not in ('', '.'):
+            if not os.path.isdir(os.path.join(structure_home, rel)):
+                return False
+        key = entry.get('Key') or ''
+        source = entry.get('Source') or ''
+        if key:
+            cached_keys.add(key)
+        if source:
+            cached_sources.add(source)
+    for key, source in _declared_local_modules(structure_home):
+        if source not in cached_sources and not any(
+            cached == key or cached.endswith('.' + key) for cached in cached_keys
+        ):
             return False
     return True
 

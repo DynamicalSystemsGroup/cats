@@ -48,25 +48,26 @@ _DEFAULT_SCRATCH_SECRET_KEY = os.environ.get(
 
 # Durable Entity Relationship defaults (hard-isolated MinIO).
 _DEFAULT_DURABLE_ENDPOINT = os.environ.get(
-    'MINIO_DURABLE_ENDPOINT', 'http://127.0.0.1:9100'
+    'MINIO_DURABLE_ENDPOINT', 'http://127.0.0.1:9130'
 )
 _DEFAULT_DURABLE_BUCKET = os.environ.get('MINIO_DURABLE_BUCKET', 'cats-durable')
 _DEFAULT_DURABLE_ACCESS_KEY = os.environ.get(
-    'MINIO_DURABLE_ACCESS_KEY', 'cats-durable'
+    'MINIO_DURABLE_ACCESS_KEY', 'shared-durable'
 )
 _DEFAULT_DURABLE_SECRET_KEY = os.environ.get(
-    'MINIO_DURABLE_SECRET_KEY', 'cats-durable-secret'
+    'MINIO_DURABLE_SECRET_KEY', 'shared-durable-secret'
 )
 
 # Terraform / compose identifiers for the scratch object-store stack.
 _DOCKER_COMPOSE_SCRATCH_RESOURCE = (
     'module.infrastructure.shell_script.docker_compose_minio_scratch'
 )
-_SCRATCH_OBJ_STORE_CONTAINER = 'structure-minio_scratch-1'
+_SCRATCH_OBJ_STORE_CONTAINER = 'iris-minio_scratch-1'
 _DOCKER_COMPOSE_DURABLE_RESOURCE = (
-    'module.infrastructure.shell_script.docker_compose_minio_durable'
+    'module.infrastructure.module.structure_shared_minio_durable.'
+    'shell_script.docker_compose_minio_durable'
 )
-_DURABLE_OBJ_STORE_CONTAINER = 'structure-minio_durable-1'
+_DURABLE_OBJ_STORE_CONTAINER = 'minio-durable'
 
 _JOB_UUID_RE = re.compile(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'

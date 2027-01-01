@@ -27,7 +27,7 @@ IO_UTILS_FILENAME = 'ray_io_utils.py'
 JOB_ENTRYPOINT_NAME = 'entrypoint.py'
 
 # Terraform / kind identifiers for this Plant (module.plant in Structure root).
-_KIND_CLUSTER_NAME = 'cats'
+_KIND_CLUSTER_NAME = 'iris'
 _KIND_CLUSTER_RESOURCE = 'module.plant.kind_cluster.default'
 # Resources that depend on kind_cluster.default and thus can't be reconciled
 # (or even refreshed) once its cluster is gone from the host.

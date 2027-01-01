@@ -16,7 +16,7 @@ terraform {
 }
 
 resource "kind_cluster" "default" {
-  name            = "cats"
+  name            = "iris"
   kubeconfig_path = var.kubeconfig_path
   node_image      = var.node_image
   wait_for_ready  = "true"
@@ -42,7 +42,7 @@ resource "kind_cluster" "default" {
 
 # Configured from kind_cluster.default's own (computed) credentials rather
 # than a static kubeconfig context. redeploy() destroys and recreates this
-# whole module on every Order, which removes and re-adds the "kind-cats"
+# whole module on every Order, which removes and re-adds the "kind-iris"
 # kubeconfig context in the same terraform apply - a provider configured by
 # static config_path/config_context fails plan-time validation because that
 # context doesn't exist yet at plan time. Sourcing it from the resource's
@@ -54,6 +54,17 @@ provider "kubernetes" {
   client_certificate     = kind_cluster.default.client_certificate
   client_key             = kind_cluster.default.client_key
   cluster_ca_certificate = kind_cluster.default.cluster_ca_certificate
+}
+
+# Helm uses the same credentials, so it reaches this cluster whichever
+# context is current in the shared kubeconfig.
+provider "helm" {
+  kubernetes {
+    host                   = kind_cluster.default.endpoint
+    client_certificate     = kind_cluster.default.client_certificate
+    client_key             = kind_cluster.default.client_key
+    cluster_ca_certificate = kind_cluster.default.cluster_ca_certificate
+  }
 }
 
 resource "helm_release" "kuberay-operator" {
